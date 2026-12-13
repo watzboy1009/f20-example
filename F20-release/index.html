@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="vi"><head><meta charset="utf-8"><title>F20 Tools Installer</title>
+<html lang="en"><head><meta charset="utf-8"><title>F20 Tools Installer</title>
 <style>
 body{font:15px/1.5 system-ui,sans-serif;background:#0f1724;color:#e8eef7;max-width:760px;margin:24px auto;padding:0 16px}
 h1{font-size:22px;margin:0 0 4px}h2{font-size:16px;margin:22px 0 8px;color:#9fc4ff}
@@ -10,34 +10,44 @@ button.danger{background:#b3402e}.mono{font-family:ui-monospace,monospace;word-b
 .ok{color:#7fe0a0}.bad{color:#ff9b8a}.muted{color:#8796ab}ul{margin:4px 0;padding-left:20px}
 </style></head><body>
 <h1>F20 Tools Installer</h1>
-<div class="muted">Xe đỗ, iDrive bật, nối cáp ENET, đã bật SSH tạm thời (Bavarian SSH Client).</div>
+<!--SIMULATION-->
+<div class="muted">Car parked, iDrive on, ENET cable connected, temporary SSH enabled (Bavarian SSH Client).</div>
 
-<h2>1. Kết nối</h2>
+<h2>1. Connect</h2>
 <div class="card">
-<button id="find">Tìm xe tự động</button>
-<label>IP đầu iDrive</label><input id="head" type="text" placeholder="169.254.199.119">
-<label>IP máy tính trên cáp ENET (để trống nếu không biết)</label><input id="local" type="text">
-<label>Mật khẩu SSH</label><input id="pw" type="password" autocomplete="off">
-<button id="connect">Kết nối</button>
-<div id="fpbox" hidden><p>Fingerprint của đầu iDrive:<br><span id="fp" class="mono"></span></p>
-<label><input type="checkbox" id="fpok"> Tôi đã kiểm tra, đây đúng là xe của tôi</label></div>
+<button id="find">Find car automatically</button>
+<label>Head unit IP</label><input id="head" type="text" placeholder="169.254.199.119">
+<label>This computer's IP on the ENET cable (leave empty if unsure)</label><input id="local" type="text">
+<label>SSH password</label><input id="pw" type="password" autocomplete="off">
+<button id="connect">Connect</button>
+<div id="fpbox" hidden><p>Head unit fingerprint:<br><span id="fp" class="mono"></span></p>
+<label><input type="checkbox" id="fpok"> I checked it: this is my car</label></div>
 </div>
 
-<h2>2. Kiểm tra (chỉ đọc)</h2>
-<div class="card"><button id="check" disabled>Kiểm tra tương thích</button><div id="report"></div></div>
+<h2>2. Check (read only)</h2>
+<div class="card"><button id="check" disabled>Check compatibility</button><div id="report"></div></div>
 
-<h2>3. Cài hoặc gỡ</h2>
+<h2>3. Choose what to install, or uninstall</h2>
 <div class="card">
-<label><input type="checkbox" id="parked"> Xe đang đỗ và tôi đồng ý thay đổi đầu iDrive</label>
-<button id="install" disabled>Cài F20 Tools</button>
-<button id="uninstall" class="danger" disabled>Gỡ F20 Tools</button>
+<div class="muted">Only ticked features are installed. To remove one feature, untick it and press Install selected again.</div>
+<div id="feats">
+<label><input type="checkbox" class="feat" value="restart" checked> Restart iDrive <span class="muted">(restarts iDrive; needs two presses)</span> <span class="st" data-f="restart"></span></label>
+<label><input type="checkbox" class="feat" value="hello" checked> Hello BMW <span class="muted">(full-screen "Hello BMW" page)</span> <span class="st" data-f="hello"></span></label>
+</div>
+<div id="nofeat" class="bad" hidden>Nothing ticked. To remove everything, use Uninstall all.</div>
+<hr style="border:0;border-top:1px solid #2b3a50">
+<label><input type="checkbox" id="parked"> The car is parked and I agree to change the head unit</label>
+<button id="install" disabled>Install selected</button>
+<button id="uninstall" class="danger" disabled>Uninstall all of F20 Tools</button>
 <div id="result"></div>
 </div>
-<button id="quit" style="background:#3a4c66">Đóng installer</button>
+<button id="quit" style="background:#3a4c66">Close installer</button>
 
 <script>
 const $=id=>document.getElementById(id);
 let ready=false;
+const NAMES={restart:'Restart iDrive',hello:'Hello BMW'};
+const chosen=()=>[...document.querySelectorAll('.feat')].filter(b=>b.checked).map(b=>b.value);
 async function call(op,extra){
   const body=Object.assign({operation:op,head:$('head').value.trim(),local:$('local').value.trim(),
     password:$('pw').value,fingerprint:$('fpok').checked?$('fp').textContent:''},extra||{});
@@ -45,20 +55,26 @@ async function call(op,extra){
   return op==='quit'?{}:r.json();
 }
 function esc(s){return String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))}
-function update(){const fp=$('fpok').checked;$('check').disabled=!fp;$('install').disabled=!(fp&&ready&&$('parked').checked);$('uninstall').disabled=!(fp&&$('parked').checked)}
+function update(){const fp=$('fpok').checked,n=chosen().length;$('nofeat').hidden=n>0;$('check').disabled=!fp;
+  $('install').disabled=!(fp&&ready&&n&&$('parked').checked);$('uninstall').disabled=!(fp&&$('parked').checked)}
 ['fpok','parked'].forEach(id=>$(id).onchange=update);
+document.querySelectorAll('.feat').forEach(b=>b.onchange=update);
+function showInstalled(r){const have=r.installed_features||[];
+  document.querySelectorAll('.st').forEach(s=>{s.textContent=have.includes(s.dataset.f)?'· on the car':'';s.className='st ok'});
+  if(have.length)document.querySelectorAll('.feat').forEach(b=>b.checked=have.includes(b.value));}
 $('find').onclick=async()=>{const a=await call('discover');if(a.error){alert(a.error);return}
   const e=a.endpoints[0];$('head').value=e.head;$('local').value=e.local;};
 $('connect').onclick=async()=>{$('fpok').checked=false;update();const a=await call('connect',{fingerprint:''});
   if(a.error){alert(a.error);return}$('fp').textContent=a.fingerprint;$('fpbox').hidden=false;};
-$('check').onclick=async()=>{$('report').innerHTML='Đang kiểm tra...';const a=await call('check');
+$('check').onclick=async()=>{$('report').innerHTML='Checking...';const a=await call('check');
   if(a.error){$('report').innerHTML='<p class="bad">'+esc(a.error)+'</p>';return}
-  const r=a.report;ready=r.ready;
-  $('report').innerHTML='<p>Firmware: '+esc(r.firmware||'?')+' · Màn hình: '+esc(r.screen||'?')+' · F20 Tools '+esc(a.version)+(r.installed?' (đã có bản cài)':'')+'</p>'+
-   (r.ready?'<p class="ok">Sẵn sàng cài.</p>':'<p class="bad">Chưa cài được:</p><ul>'+r.problems.map(p=>'<li>'+esc(p)+'</li>').join('')+'</ul>')+
+  const r=a.report;ready=r.ready;showInstalled(r);
+  const inst=r.installed?(r.installed_features&&r.installed_features.length?'On the car: F20 Tools '+esc(r.installed_version)+' with '+r.installed_features.map(f=>esc(NAMES[f]||f)).join(' + '):'On the car: an older F20 Tools'):'On the car: F20 Tools is not installed';
+  $('report').innerHTML='<p>Firmware: '+esc(r.firmware||'?')+' · Screen: '+esc(r.screen||'?')+' · Installer: F20 Tools '+esc(a.version)+'</p><p>'+inst+'</p>'+
+   (r.ready?'<p class="ok">Ready to install.</p>':'<p class="bad">Cannot install yet:</p><ul>'+r.problems.map(p=>'<li>'+esc(p)+'</li>').join('')+'</ul>')+
    (r.notes&&r.notes.length?'<ul class="muted">'+r.notes.map(p=>'<li>'+esc(p)+'</li>').join('')+'</ul>':'');update();};
-async function change(op){$('result').innerHTML='Đang thực hiện...';const a=await call(op);
+async function change(op){$('result').innerHTML='Working...';const a=await call(op,op==='install'?{features:chosen()}:{});
   const r=a.result||{message:a.error};$('result').innerHTML='<p class="'+(r.ok?'ok':'bad')+'">'+esc(r.message)+'</p>';}
-$('install').onclick=()=>change('install');$('uninstall').onclick=()=>change('uninstall');
-$('quit').onclick=async()=>{await call('quit');document.body.innerHTML='<p>Đã đóng installer.</p>'};
+$('install').onclick=async()=>{await change('install');$('check').click()};$('uninstall').onclick=async()=>{await change('uninstall');$('check').click()};
+$('quit').onclick=async()=>{await call('quit');document.body.innerHTML='<p>Installer closed.</p>'};
 </script></body></html>

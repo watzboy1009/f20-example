@@ -33,6 +33,8 @@ EFFECTS = (("Snow", 21, 50, 60), ("Rain", 22, 51, 61), ("Meteor shower", 23, 52,
 TILE_W, TILE_H = 250, 120
 EFFECT_Y, CAR_Y = 70, 250
 COLS = (40, 310, 580)                         # tile x inside the content area
+FEATURES = ("restart", "hello")              # what the installer lets the owner pick, in tile order
+RESTART_STATUS = 54                          # raDataModel the plugin writes the Restart status to
 
 
 def font(size, bold=True):
@@ -53,23 +55,33 @@ def props(el, x, y, w, h, image=False):
         ET.SubElement(p, "property", id="3", value="true")
 
 
-def tiles(with_effects):
-    """(title, action, status model, art model or None, x, y) for every tile, in screen coordinates."""
+def variant_key(features):
+    """Folder name of one feature choice, e.g. 'restart+hello'."""
+    return "+".join(f for f in FEATURES if f in features)
+
+
+def tiles(with_effects, features=FEATURES):
+    """(title, action, status model, art model or None, x, y) for every tile, in screen coordinates.
+    Only the chosen features get a tile; in v1.0.1 they fill the row from the left."""
     ax, ay = AREA[0], AREA[1]
     out = []
     if with_effects:
         for i, (title, action, status, art) in enumerate(EFFECTS):
             out.append((title, action, status, art, ax + COLS[i], ay + EFFECT_Y))
         out.append(("Car picture", 31, 53, None, ax + COLS[0], ay + CAR_Y))
-        out.append(("Restart iDrive", 32, 54, None, ax + COLS[1], ay + CAR_Y))
-        out.append(("Hello BMW", HELLO_OPEN, None, None, ax + COLS[2], ay + CAR_Y))
+        if "restart" in features:
+            out.append(("Restart iDrive", 32, RESTART_STATUS, None, ax + COLS[1], ay + CAR_Y))
+        if "hello" in features:
+            out.append(("Hello BMW", HELLO_OPEN, None, None, ax + COLS[2], ay + CAR_Y))
     else:
-        out.append(("Restart iDrive", 32, 54, None, ax + COLS[0], ay + EFFECT_Y))
-        out.append(("Hello BMW", HELLO_OPEN, None, None, ax + COLS[1], ay + EFFECT_Y))
+        chosen = [t for f, t in (("restart", ("Restart iDrive", 32, RESTART_STATUS, None)),
+                                 ("hello", ("Hello BMW", HELLO_OPEN, None, None))) if f in features]
+        for i, t in enumerate(chosen):
+            out.append(t + (ax + COLS[i], ay + EFFECT_Y))
     return out
 
 
-def build_xml(with_effects):
+def build_xml(with_effects, features=FEATURES, out=OUT):
     root = ET.Element("pluginApps")
     app = ET.SubElement(root, "pluginApp", applicationType="VehicleInformation",
                         applicationWeight="231", text="F20 Tools")
@@ -83,7 +95,7 @@ def build_xml(with_effects):
     comps = ET.SubElement(state, "components")
     props(ET.SubElement(comps, "image", id="300", model="70"), *AREA, image=True)
     cid = 310
-    for title, action, status, art, x, y in tiles(with_effects):
+    for title, action, status, art, x, y in tiles(with_effects, features):
         if action == HELLO_OPEN:
             ET.SubElement(actions, "hmiAction", id=str(action), target=str(HELLO_STATE))
         else:
@@ -102,9 +114,13 @@ def build_xml(with_effects):
     if with_effects:
         ET.SubElement(models, "raDataModel", id="55", modelType="Richtext")
         props(ET.SubElement(comps, "label", id="390", model="55"), AREA[0] + 850, AREA[1] + 300, 300, 100)
-    build_hello_state(root.find("pluginApp/hmiStates"), actions, models)
+    if "restart" not in features:
+        # The plugin always writes the Restart status; keep its model so that write has a target.
+        ET.SubElement(models, "raDataModel", id=str(RESTART_STATUS), modelType="Richtext")
+    if "hello" in features:
+        build_hello_state(root.find("pluginApp/hmiStates"), actions, models)
     ET.indent(root, space="  ")
-    ET.ElementTree(root).write(OUT / "F20Tools.xml", encoding="utf-8", xml_declaration=True)
+    ET.ElementTree(root).write(out / "F20Tools.xml", encoding="utf-8", xml_declaration=True)
 
 
 def hello_layout():
@@ -184,22 +200,23 @@ def write_version_header():
                          "#ifndef F20_VERSION\n#define F20_VERSION \"%s\"\n#endif\n" % VERSION)
 
 
-def build_images(with_effects):
-    with ZipFile(OUT / "F20Tools_ALL_Images.zip", "w", ZIP_DEFLATED) as z:
-        for ident, img in ((IMG_BG, background(with_effects)), (IMG_OFF, tile(False)),
-                           (IMG_ON, tile(True)), (IMG_PLAIN, tile(False)),
-                           (IMG_HELLO_BG, background(with_effects, labels=False)), (IMG_HELLO_TEXT, hello_text_image())):
+def build_images(with_effects, features=FEATURES, out=OUT):
+    images = [(IMG_BG, background(with_effects)), (IMG_OFF, tile(False)), (IMG_ON, tile(True)), (IMG_PLAIN, tile(False))]
+    if "hello" in features:
+        images += [(IMG_HELLO_BG, background(with_effects, labels=False)), (IMG_HELLO_TEXT, hello_text_image())]
+    with ZipFile(out / "F20Tools_ALL_Images.zip", "w", ZIP_DEFLATED) as z:
+        for ident, img in images:
             z.writestr(ZipInfo(f"{ident}.png"), png(img), ZIP_DEFLATED)
 
 
-def preview(path, with_effects):
+def preview(path, with_effects, features=FEATURES):
     """Approximate mock-up: the real buttons are drawn by iDrive in its own style."""
     screen = Image.new("RGBA", (1280, 480), "black")
     screen.alpha_composite(background(with_effects), (AREA[0], AREA[1]))
     d = ImageDraw.Draw(screen)
     states = {"Snow": "On", "Rain": "Off", "Meteor shower": "Off", "Car picture": "Install from USB / restore",
               "Restart iDrive": "asks first", "Hello BMW": "show message"}
-    for title, action, status, art, x, y in tiles(with_effects):
+    for title, action, status, art, x, y in tiles(with_effects, features):
         on = states[title] == "On"
         screen.alpha_composite(tile(on), (x, y))
         d.text((x + TILE_W / 2, y + 40), title, font=font(22), fill="white", anchor="mm")
@@ -232,10 +249,25 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--with-effects", action="store_true")
     ap.add_argument("--preview")
+    ap.add_argument("--variants", type=Path,
+                    help="also write every feature choice for the installer: DIR/<restart|hello|restart+hello>/")
     a = ap.parse_args()
     build_xml(a.with_effects)
     build_images(a.with_effects)
     write_version_header()
+    if a.variants:
+        if a.with_effects:
+            ap.error("--variants is only for the v1.0.1 page (no --with-effects yet)")
+        for n in range(1, 1 << len(FEATURES)):
+            chosen = [f for i, f in enumerate(FEATURES) if n >> i & 1]
+            d = a.variants / variant_key(chosen)
+            d.mkdir(parents=True, exist_ok=True)
+            build_xml(False, chosen, d)
+            build_images(False, chosen, d)
+            if a.preview:
+                p = Path(a.preview)
+                preview(p.with_name(p.stem + "-variant-" + variant_key(chosen).replace("+", "-") + p.suffix), False, chosen)
+        print("variants in", a.variants)
     if a.preview:
         preview(a.preview, a.with_effects)
         p = Path(a.preview)

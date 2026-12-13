@@ -4,6 +4,7 @@ package main
 // and opens it in the browser. Structure follows the iDriveDeck desktop installer (MIT).
 //   f20-installer              open the page
 //   f20-installer --no-browser print the URL only
+//   f20-installer --simulate   try everything against a simulated car kept in memory (no network, no car)
 
 import (
 	"crypto/rand"
@@ -26,11 +27,12 @@ import (
 var page []byte
 
 type request struct {
-	Local       string `json:"local"`
-	Head        string `json:"head"`
-	Password    string `json:"password"`
-	Fingerprint string `json:"fingerprint"` // confirmed by the owner after "check"
-	Operation   string `json:"operation"`   // check | install | uninstall
+	Local       string   `json:"local"`
+	Head        string   `json:"head"`
+	Password    string   `json:"password"`
+	Fingerprint string   `json:"fingerprint"` // confirmed by the owner after "check"
+	Operation   string   `json:"operation"`   // check | install | uninstall
+	Features    []string `json:"features"`    // install: the ticked features, e.g. ["restart","hello"]
 }
 
 type answer struct {
@@ -42,9 +44,15 @@ type answer struct {
 	Error       string     `json:"error,omitempty"`
 }
 
+// sim is the simulated head unit used with --simulate (nil otherwise).
+var sim *simCar
+
 func handle(in request, p payload, perr error) answer {
 	if perr != nil {
 		return answer{Error: perr.Error()}
+	}
+	if sim != nil {
+		return handleSim(in, p)
 	}
 	if in.Operation == "discover" {
 		eps, err := discover()
@@ -71,7 +79,7 @@ func handle(in request, p payload, perr error) answer {
 		r := check(c, p)
 		return answer{Report: &r, Version: p.info.Version}
 	case "install":
-		r := install(c, p)
+		r := install(c, p, in.Features)
 		return answer{Result: &r}
 	case "uninstall":
 		r := uninstall(c)
@@ -80,10 +88,47 @@ func handle(in request, p payload, perr error) answer {
 	return answer{Error: "unknown operation"}
 }
 
+// handleSim answers like handle, but against the in-memory car. No SSH, no ENET broadcast.
+func handleSim(in request, p payload) answer {
+	switch in.Operation {
+	case "discover":
+		return answer{Endpoints: []endpoint{{Gateway: "169.254.21.3", Head: "169.254.199.119", Local: "169.254.10.2"}}}
+	case "connect":
+		return answer{Fingerprint: simFingerprint}
+	}
+	if in.Fingerprint != simFingerprint {
+		return answer{Error: "confirm the fingerprint first"}
+	}
+	switch in.Operation {
+	case "check":
+		r := check(sim, p)
+		r.Notes = append(r.Notes, "SIMULATED CAR: "+myVehicleTiles(sim))
+		return answer{Report: &r, Version: p.info.Version}
+	case "install":
+		r := install(sim, p, in.Features)
+		r.Message += " [SIMULATED CAR: " + myVehicleTiles(sim) + "]"
+		return answer{Result: &r}
+	case "uninstall":
+		r := uninstall(sim)
+		r.Message += " [SIMULATED CAR: " + myVehicleTiles(sim) + "]"
+		return answer{Result: &r}
+	}
+	return answer{Error: "unknown operation"}
+}
+
+const simBanner = `<div style="background:#7a5a00;color:#fff;padding:8px 12px;border-radius:8px;margin:8px 0">` +
+	`SIMULATION: this installer talks to a pretend car kept in memory. Nothing is sent to a real car.</div>`
+
 func main() {
 	noBrowser := flag.Bool("no-browser", false, "print the URL instead of opening the browser")
+	simulate := flag.Bool("simulate", false, "use a simulated car in memory instead of a real one (for trying the installer)")
 	flag.Parse()
 	p, perr := loadPayload(bundled)
+	if *simulate {
+		sim = newSimCar()
+		p, perr = demoPayload("1.0.1 (simulated)"), nil
+		page = []byte(strings.Replace(string(page), "<!--SIMULATION-->", simBanner, 1))
+	}
 	ln, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -135,6 +180,9 @@ func main() {
 	})
 	srv := http.Server{Handler: mux, ReadHeaderTimeout: 4 * time.Second, WriteTimeout: 5 * time.Minute}
 	url := origin + prefix
+	if sim != nil {
+		fmt.Println("SIMULATION: no real car is used.")
+	}
 	fmt.Println("F20 Tools installer:", url)
 	if !*noBrowser {
 		switch runtime.GOOS {

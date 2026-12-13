@@ -1,14 +1,23 @@
 """Layout checks for the generated page (manifests/F20Tools.xml + F20Tools_ALL_Images.zip).
 
-Run from source/native:  python3 tests/check_layout.py
-Cases are listed in tests/HELLO-BMW-TEST-CASES.md (L1-L9).
+Run from source/native:
+    python3 tests/check_layout.py                                   the full page (manifests/)
+    python3 tests/check_layout.py --dir out/variants/hello --features hello   one installer choice
+Cases are listed in tests/HELLO-BMW-TEST-CASES.md (L1-L11).
 """
+import argparse
 import sys
 import xml.etree.ElementTree as ET
 import zipfile
 
-XML = "manifests/F20Tools.xml"
-ZIP = "manifests/F20Tools_ALL_Images.zip"
+ap = argparse.ArgumentParser()
+ap.add_argument("--dir", default="manifests")
+ap.add_argument("--features", default="restart,hello")
+args = ap.parse_args()
+FEATURES = set(args.features.split(","))
+XML = args.dir + "/F20Tools.xml"
+ZIP = args.dir + "/F20Tools_ALL_Images.zip"
+print("== %s (features: %s)" % (args.dir, ",".join(sorted(FEATURES))))
 MAIN, HELLO = "100", "102"
 W, H = 1280, 480
 
@@ -71,38 +80,49 @@ for s in states:
             bad.append(c.get("id"))
 check("L4 components fit the 1280x480 screen", not bad, "components: %s" % bad)
 
+# L11: exactly the chosen features have a tile; Restart's status model is always there for the plugin
+main_btns = sorted(c.get("text") for c in comps(MAIN) if c.tag == "button")
+want = sorted({"restart": "Restart iDrive", "hello": "Hello BMW"}[f] for f in FEATURES)
+check("L11 main page tiles are exactly %s" % want, main_btns == want, "got %s" % main_btns)
+check("L11 Restart status model 54 exists", "54" in model_set)
+check("L11 Restart action 32 only when Restart is chosen", ("32" in actions) == ("restart" in FEATURES))
+check("L11 page 102 only when Hello BMW is chosen", (HELLO in states) == ("hello" in FEATURES))
+if "hello" not in FEATURES:
+    check("L11 no Hello images without Hello BMW", not ({"59101", "59120"} & images_in_zip))
+
 # L5: the Hello BMW tile on the main page opens the Hello page
-hello_btn = [c for c in comps(MAIN) if c.tag == "button" and c.get("text") == "Hello BMW"]
-check("L5 main page has one Hello BMW button", len(hello_btn) == 1)
-if hello_btn:
-    a = actions.get(hello_btn[0].get("action"))
-    check("L5 Hello BMW opens page 102", a is not None and a.tag == "hmiAction" and a.get("target") == HELLO)
+if "hello" in FEATURES:
+    hello_btn = [c for c in comps(MAIN) if c.tag == "button" and c.get("text") == "Hello BMW"]
+    check("L5 main page has one Hello BMW button", len(hello_btn) == 1)
+    if hello_btn:
+        a = actions.get(hello_btn[0].get("action"))
+        check("L5 Hello BMW opens page 102", a is not None and a.tag == "hmiAction" and a.get("target") == HELLO)
 
-# L6: the Hello page shows the "Hello BMW" text picture across the full content area
-check("L6 page 102 exists and is called Hello BMW", HELLO in states and states[HELLO].get("text") == "Hello BMW")
-imgs = [c for c in comps(HELLO) if c.tag == "image"]
-full = [c for c in imgs if prop(c, "9") >= 1160 and prop(c, "10") >= 428]
-check("L6 page 102 has a full-screen background", len(full) == 1)
-check("L6 page 102 shows the Hello BMW text image",
-      any(m.get("imageId") == "59120" for m in models if m.get("id") in {c.get("model") for c in imgs}))
+    # L6: the Hello page shows the "Hello BMW" text picture across the full content area
+    check("L6 page 102 exists and is called Hello BMW", HELLO in states and states[HELLO].get("text") == "Hello BMW")
+    imgs = [c for c in comps(HELLO) if c.tag == "image"]
+    full = [c for c in imgs if prop(c, "9") >= 1160 and prop(c, "10") >= 428]
+    check("L6 page 102 has a full-screen background", len(full) == 1)
+    check("L6 page 102 shows the Hello BMW text image",
+          any(m.get("imageId") == "59120" for m in models if m.get("id") in {c.get("model") for c in imgs}))
 
-# L7: Close goes back to the main page and is the only button there
-btns = [c for c in comps(HELLO) if c.tag == "button"]
-check("L7 page 102 has exactly one button, Close", [b.get("text") for b in btns] == ["Close"])
-if btns:
-    a = actions.get(btns[0].get("action"))
-    check("L7 Close goes back to page 100", a is not None and a.tag == "hmiAction" and a.get("target") == MAIN)
+    # L7: Close goes back to the main page and is the only button there
+    btns = [c for c in comps(HELLO) if c.tag == "button"]
+    check("L7 page 102 has exactly one button, Close", [b.get("text") for b in btns] == ["Close"])
+    if btns:
+        a = actions.get(btns[0].get("action"))
+        check("L7 Close goes back to page 100", a is not None and a.tag == "hmiAction" and a.get("target") == MAIN)
 
-# L8: the Hello page cannot touch the car (no raAction from page 102)
-bad = [b.get("id") for b in btns if actions.get(b.get("action")) is not None and actions[b.get("action")].tag == "raAction"]
-check("L8 page 102 sends nothing to the plugin", not bad, "buttons: %s" % bad)
+    # L8: the Hello page cannot touch the car (no raAction from page 102)
+    bad = [b.get("id") for b in btns if actions.get(b.get("action")) is not None and actions[b.get("action")].tag == "raAction"]
+    check("L8 page 102 sends nothing to the plugin", not bad, "buttons: %s" % bad)
 
-# L9: Close does not overlap the text and is big enough to hit
-if btns and imgs:
-    t = [c for c in imgs if c not in full]
-    b = btns[0]
-    ok = bool(t) and prop(b, "21") >= prop(t[0], "21") + prop(t[0], "10") and prop(b, "9") >= 160 and prop(b, "10") >= 48
-    check("L9 Close sits below the text and is at least 160x48", ok)
+    # L9: Close does not overlap the text and is big enough to hit
+    if btns and imgs:
+        t = [c for c in imgs if c not in full]
+        b = btns[0]
+        ok = bool(t) and prop(b, "21") >= prop(t[0], "21") + prop(t[0], "10") and prop(b, "9") >= 160 and prop(b, "10") >= 48
+        check("L9 Close sits below the text and is at least 160x48", ok)
 
 # L10: the version from F20Tools-main/VERSION is drawn in the top-right corner of the main page
 version = open("../../VERSION").read().strip()
@@ -113,9 +133,17 @@ try:
     from io import BytesIO
     z = zipfile.ZipFile(ZIP)
     main_bg = Image.open(BytesIO(z.read("59100.png"))).convert("RGB")
-    plain_bg = Image.open(BytesIO(z.read("59101.png"))).convert("RGB")   # same sky, no text
     w = main_bg.size[0]
-    corner = ImageChops.difference(main_bg, plain_bg).crop((w - 200, 0, w, 50)).getbbox()
+    # Stars are drawn identically everywhere; the version is the only bright thing in the top-right corner
+    # beyond the stars, so compare against the Hello background when there is one, else look for text pixels.
+    if "59101.png" in z.namelist():
+        plain_bg = Image.open(BytesIO(z.read("59101.png"))).convert("RGB")
+        corner = ImageChops.difference(main_bg, plain_bg).crop((w - 200, 0, w, 50)).getbbox()
+    else:
+        sys.path.insert(0, "../tools")
+        import make_f20tools as gen
+        plain_bg = gen.background(False, labels=False).convert("RGB")
+        corner = ImageChops.difference(main_bg, plain_bg).crop((w - 200, 0, w, 50)).getbbox()
     check("L10 version text is drawn in the top-right corner", corner is not None and corner[0] >= 60)
 except ImportError:
     print("SKIP L10 image check (Pillow not installed)")

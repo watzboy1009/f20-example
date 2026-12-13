@@ -1,6 +1,6 @@
 # Hello BMW – test case giao diện
 
-Chạy: `make -f host-test.mk layout` (cũng nằm trong `make -f host-test.mk test`).
+Chạy: `make -f host-test.mk layout` (trang đầy đủ + 3 lựa chọn của bộ cài) (cũng nằm trong `make -f host-test.mk test`).
 Script: `tests/check_layout.py`, đọc `manifests/F20Tools.xml` và `F20Tools_ALL_Images.zip`.
 
 | Mã | Loại | Kiểm tra |
@@ -15,6 +15,7 @@ Script: `tests/check_layout.py`, đọc `manifests/F20Tools.xml` và `F20Tools_A
 | L8 | edge | Trang 102 không gửi lệnh gì xuống plugin (không thể đụng tới xe) |
 | L9 | edge | Nút Close nằm dưới chữ, không đè lên, đủ lớn để bấm (≥160x48) |
 | L10 | happy | `f20_version.h` khớp file `VERSION`; chữ phiên bản được vẽ ở góc phải trên trang chính |
+| L11 | happy/edge | Mỗi lựa chọn của bộ cài (restart, hello, restart+hello) chỉ có đúng ô đã chọn; model 54 luôn có; không có Hello thì không có trang 102 và ảnh Hello |
 
 Test hành vi plugin (trong `test_restart_cases.cpp`, xem RESTART-TEST-CASES.md):
 

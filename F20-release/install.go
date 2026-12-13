@@ -36,8 +36,26 @@ const (
 var bundled embed.FS
 
 // Files every F20 Tools payload must have, and which of them are programs.
-var required = []string{"F20Tools", "f20-restart-qnx", "F20Tools.manifest", "F20Tools.xml", "F20Tools_ALL_Images.zip"}
-var executables = map[string]bool{"F20Tools": true, "f20-restart-qnx": true, "f20-effects-qnx": true}
+// payload/F20Tools/ holds the parts shared by every choice; payload/variants/<choice>/ holds the page
+// (F20Tools.xml + images) for each choice of features, made by make_f20tools.py --variants.
+var required = []string{"F20Tools", "f20-restart-qnx", "F20Tools.manifest"}
+var pageFiles = []string{"F20Tools.xml", "F20Tools_ALL_Images.zip"}
+var executables = map[string]bool{"F20Tools": true, "f20-restart-qnx": true}
+
+// The features the owner can tick, in tile order, and the file only that feature needs.
+var features = []string{"restart", "hello"}
+var featureFiles = map[string][]string{"restart": {"f20-restart-qnx"}}
+
+// Names the owner sees.
+var featureNames = map[string]string{"restart": "Restart iDrive", "hello": "Hello BMW"}
+
+// Written into the plugin folder so the next check shows what is installed.
+const featuresFile = "features.json"
+
+type installedInfo struct {
+	Version  string   `json:"version"`
+	Features []string `json:"features"`
+}
 
 // build.json, written by stage-payload.py: the framework pair the payload was built against.
 type buildInfo struct {
@@ -54,8 +72,91 @@ type payloadFile struct {
 }
 
 type payload struct {
-	info  buildInfo
-	files []payloadFile
+	info     buildInfo
+	files    []payloadFile            // shared parts (payload/F20Tools)
+	variants map[string][]payloadFile // page for each choice, by variantKey
+}
+
+// variantKey turns a choice into its folder name, e.g. "restart+hello". It refuses an empty choice,
+// an unknown feature and a feature named twice.
+func variantKey(chosen []string) (string, error) {
+	seen := map[string]bool{}
+	for _, f := range chosen {
+		known := false
+		for _, k := range features {
+			known = known || f == k
+		}
+		if !known {
+			return "", fmt.Errorf("unknown feature %q", f)
+		}
+		if seen[f] {
+			return "", fmt.Errorf("feature %q chosen twice", f)
+		}
+		seen[f] = true
+	}
+	var key []string
+	for _, f := range features {
+		if seen[f] {
+			key = append(key, f)
+		}
+	}
+	if len(key) == 0 {
+		return "", errors.New("choose at least one feature (to remove everything, use Uninstall)")
+	}
+	return strings.Join(key, "+"), nil
+}
+
+// filesFor is exactly what goes into the plugin folder for this choice.
+func (p payload) filesFor(chosen []string) ([]payloadFile, []string, error) {
+	key, err := variantKey(chosen)
+	if err != nil {
+		return nil, nil, err
+	}
+	picked := strings.Split(key, "+")
+	skip := map[string]bool{}
+	for f, names := range featureFiles {
+		if !strings.Contains("+"+key+"+", "+"+f+"+") {
+			for _, n := range names {
+				skip[n] = true
+			}
+		}
+	}
+	var out []payloadFile
+	for _, f := range p.files {
+		if !skip[f.name] {
+			out = append(out, f)
+		}
+	}
+	out = append(out, p.variants[key]...)
+	info, _ := json.Marshal(installedInfo{Version: p.info.Version, Features: picked})
+	out = append(out, payloadFile{featuresFile, append(info, '\n'), 0644})
+	sort.Slice(out, func(i, j int) bool { return out[i].name < out[j].name })
+	return out, picked, nil
+}
+
+func readFlat(fsys fs.FS, dir string) ([]payloadFile, map[string]bool, error) {
+	entries, err := fs.ReadDir(fsys, dir)
+	if err != nil {
+		return nil, nil, fmt.Errorf("%s is missing", dir)
+	}
+	var files []payloadFile
+	have := map[string]bool{}
+	for _, e := range entries {
+		if e.IsDir() {
+			return nil, nil, fmt.Errorf("unexpected folder in payload: %s/%s", dir, e.Name())
+		}
+		data, err := fs.ReadFile(fsys, dir+"/"+e.Name())
+		if err != nil {
+			return nil, nil, err
+		}
+		mode := uint32(0644)
+		if executables[e.Name()] {
+			mode = 0755
+		}
+		files = append(files, payloadFile{e.Name(), data, mode})
+		have[e.Name()] = true
+	}
+	return files, have, nil
 }
 
 func loadPayload(fsys fs.FS) (payload, error) {
@@ -67,32 +168,40 @@ func loadPayload(fsys fs.FS) (payload, error) {
 	if err := json.Unmarshal(raw, &p.info); err != nil || len(p.info.App) != 64 || len(p.info.Core) != 64 {
 		return p, errors.New("payload/build.json is invalid")
 	}
-	entries, err := fs.ReadDir(fsys, "payload/"+appName)
+	files, have, err := readFlat(fsys, "payload/"+appName)
 	if err != nil {
-		return p, errors.New("payload/F20Tools is missing")
-	}
-	have := map[string]bool{}
-	for _, e := range entries {
-		if e.IsDir() {
-			return p, fmt.Errorf("unexpected folder in payload: %s", e.Name())
-		}
-		data, err := fs.ReadFile(fsys, "payload/"+appName+"/"+e.Name())
-		if err != nil {
-			return p, err
-		}
-		mode := uint32(0644)
-		if executables[e.Name()] {
-			mode = 0755
-		}
-		p.files = append(p.files, payloadFile{e.Name(), data, mode})
-		have[e.Name()] = true
+		return p, err
 	}
 	for _, name := range required {
 		if !have[name] {
 			return p, fmt.Errorf("payload is missing %s", name)
 		}
 	}
+	for name := range have {
+		if !executables[name] && name != "F20Tools.manifest" {
+			return p, fmt.Errorf("unexpected file in payload/F20Tools: %s", name)
+		}
+	}
+	p.files = files
 	sort.Slice(p.files, func(i, j int) bool { return p.files[i].name < p.files[j].name })
+	p.variants = map[string][]payloadFile{}
+	for n := 1; n < 1<<len(features); n++ {
+		var chosen []string
+		for i, f := range features {
+			if n>>i&1 == 1 {
+				chosen = append(chosen, f)
+			}
+		}
+		key, _ := variantKey(chosen)
+		vf, vhave, err := readFlat(fsys, "payload/variants/"+key)
+		if err != nil {
+			return p, err
+		}
+		if len(vf) != len(pageFiles) || !vhave[pageFiles[0]] || !vhave[pageFiles[1]] {
+			return p, fmt.Errorf("payload/variants/%s must hold exactly %s", key, strings.Join(pageFiles, " and "))
+		}
+		p.variants[key] = vf
+	}
 	return p, nil
 }
 
@@ -101,15 +210,20 @@ func digest(b []byte) string { s := sha256.Sum256(b); return hex.EncodeToString(
 // ---------------------------------------------------------------- check
 
 type report struct {
-	Firmware    string   `json:"firmware"`
-	Screen      string   `json:"screen"`
-	AppHash     string   `json:"app_hash"`
-	CoreHash    string   `json:"core_hash"`
-	Installed   bool     `json:"installed"`
-	Ready       bool     `json:"ready"`
-	Problems    []string `json:"problems"`
-	Notes       []string `json:"notes"`
-	Fingerprint string   `json:"fingerprint,omitempty"`
+	Firmware  string `json:"firmware"`
+	Screen    string `json:"screen"`
+	AppHash   string `json:"app_hash"`
+	CoreHash  string `json:"core_hash"`
+	Installed bool   `json:"installed"`
+	// What the car has now (empty if not installed, or installed by an installer older than v1.0.1),
+	// and what this installer can install.
+	InstalledVersion  string   `json:"installed_version,omitempty"`
+	InstalledFeatures []string `json:"installed_features"`
+	Features          []string `json:"features"`
+	Ready             bool     `json:"ready"`
+	Problems          []string `json:"problems"`
+	Notes             []string `json:"notes"`
+	Fingerprint       string   `json:"fingerprint,omitempty"`
 }
 
 var connectorID = regexp.MustCompile(`<id>\s*(\d+)\s*</id>`)
@@ -150,7 +264,16 @@ func check(c car, p payload) report {
 	if c.Exists(lockPath) {
 		r.Problems = append(r.Problems, "an earlier F20 Tools install did not finish (lock folder exists): "+lockPath)
 	}
+	r.Features = features
 	r.Installed = c.Exists(plugins + "/" + appName)
+	if r.Installed {
+		var in installedInfo
+		if raw, err := c.ReadFile(plugins + "/" + appName + "/" + featuresFile); err == nil && json.Unmarshal(raw, &in) == nil {
+			r.InstalledVersion, r.InstalledFeatures = in.Version, in.Features
+		} else {
+			r.Notes = append(r.Notes, "F20 Tools is installed, but without a feature list (older installer); installing replaces it")
+		}
+	}
 	if owner, err := connectorOwner(c); err != nil {
 		r.Problems = append(r.Problems, "could not read the Plugins folder: "+err.Error())
 	} else if owner != "" {
@@ -225,9 +348,9 @@ func backupPath(c car) (string, error) {
 	return path, nil
 }
 
-// readBack compares every file in dir with the payload.
-func readBack(c car, dir string, p payload) error {
-	for _, f := range p.files {
+// readBack compares every file in dir with what was sent.
+func readBack(c car, dir string, files []payloadFile) error {
+	for _, f := range files {
 		got, err := c.ReadFile(dir + "/" + f.name)
 		if err != nil || !bytes.Equal(got, f.data) {
 			return fmt.Errorf("%s/%s did not read back correctly", dir, f.name)
@@ -236,7 +359,13 @@ func readBack(c car, dir string, p payload) error {
 	return nil
 }
 
-func install(c car, p payload) (res result) {
+// install puts exactly the chosen features on the car. Installing with fewer features than before
+// is how one feature is removed: the whole folder is replaced (old one kept as a backup).
+func install(c car, p payload, chosen []string) (res result) {
+	files, picked, err := p.filesFor(chosen)
+	if err != nil {
+		return result{Message: "Not installed: " + err.Error()}
+	}
 	if r := check(c, p); !r.Ready {
 		return result{Message: "Not installed: " + strings.Join(r.Problems, "; ")}
 	}
@@ -270,12 +399,12 @@ func install(c car, p payload) (res result) {
 	if err := c.Mkdir(stage); err != nil {
 		return result{Message: "Not installed: could not create the staging folder"}
 	}
-	for _, f := range p.files {
+	for _, f := range files {
 		if err := c.WriteFile(stage+"/"+f.name, f.data, f.mode); err != nil {
 			return result{Message: "Not installed: upload of " + f.name + " failed"}
 		}
 	}
-	if err := readBack(c, stage, p); err != nil {
+	if err := readBack(c, stage, files); err != nil {
 		return result{Message: "Not installed: " + err.Error()}
 	}
 	if !c.Exists(plugins) {
@@ -297,10 +426,14 @@ func install(c car, p payload) (res result) {
 		return result{Message: "Not installed: could not move F20 Tools into Plugins", Backup: backup}
 	}
 	published = true
-	if err := readBack(c, live, p); err != nil {
+	if err := readBack(c, live, files); err != nil {
 		return result{Message: "Not installed: " + err.Error(), Backup: backup}
 	}
-	msg := "F20 Tools " + p.info.Version + " installed. Park, then hold the volume knob until iDrive restarts."
+	var shown []string
+	for _, f := range picked {
+		shown = append(shown, featureNames[f])
+	}
+	msg := "F20 Tools " + p.info.Version + " installed with " + strings.Join(shown, " + ") + ". Park, then hold the volume knob until iDrive restarts."
 	if backup != "" {
 		msg += " The previous version is in " + backup + "."
 	}

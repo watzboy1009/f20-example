@@ -34,12 +34,16 @@ if arm-unknown-nto-qnx6.5.0eabi-nm -D -u out/libF20Tools.so | grep -Eq '__(u)?(d
     echo "libF20Tools.so imports a division helper the head unit lacks" >&2; exit 1
 fi
 
-if [ $effects = 1 ]; then (cd .. && python3 tools/make_f20tools.py --with-effects); else (cd .. && python3 tools/make_f20tools.py); fi
+# v1.0.1: one page per choice of features (Restart iDrive / Hello BMW) for the installer's tick boxes.
+rm -rf out/variants
+if [ $effects = 1 ]; then (cd .. && python3 tools/make_f20tools.py --with-effects); else (cd .. && python3 tools/make_f20tools.py --variants native/out/variants); fi
 rm -rf out/F20Tools && mkdir -p out/F20Tools
 cp out/libF20Tools.so out/F20Tools/F20Tools
 cp out/f20-restart-qnx out/F20Tools/
 [ $effects = 1 ] && cp out/f20-effects-qnx out/F20Tools/
-cp manifests/F20Tools.manifest manifests/F20Tools.xml manifests/F20Tools_ALL_Images.zip out/F20Tools/
+cp manifests/F20Tools.manifest out/F20Tools/
+[ $effects = 1 ] && cp manifests/F20Tools.xml manifests/F20Tools_ALL_Images.zip out/F20Tools/
 chmod 755 out/F20Tools/F20Tools out/F20Tools/f20-*
-(cd out && sha256sum F20Tools/* > F20Tools.sha256)
-echo "Staged out/F20Tools and out/F20Tools.sha256. Nothing was installed."
+if [ $effects = 1 ]; then (cd out && sha256sum F20Tools/* > F20Tools.sha256)
+else (cd out && sha256sum F20Tools/* variants/*/* > F20Tools.sha256); fi
+echo "Staged out/F20Tools, out/variants and out/F20Tools.sha256. Nothing was installed."

@@ -33,6 +33,7 @@ else
     cp "$dist/mac-amd64" "$dist/mac/F20ToolsInstaller-Intel"
     chmod 755 "$dist/mac/"F20ToolsInstaller-*
 fi
+cp template/Try-without-car.bat "$dist/windows/"
 for target in windows mac; do
     cp README-USER.md "$dist/$target/README.md"
     mkdir -p "$dist/$target/Licenses"
