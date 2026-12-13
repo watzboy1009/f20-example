@@ -8,6 +8,8 @@ Needs Pillow (pip install Pillow). Modeled on iDriveDeck tools/make_warmdeck.py 
 Coordinates are for the 1280 x 480 panel inside the 1160 x 428 content area at (32, 14), as iDriveDeck uses.
 Component properties: 20 = x, 21 = y, 9 = width, 10 = height; images also 2 = false, 3 = true.
 IDs must match native/src/plugins/f20_tools.cpp.
+Hello BMW (docs/Hello BMW plan.md) is pure RHMI: tile button -> hmiAction 41 -> state 102 (full screen),
+Close button -> hmiAction 43 -> back to state 100. The plugin needs no code for it.
 """
 import argparse
 import random
@@ -20,8 +22,13 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "native" / "manifests"
+VERSION = (ROOT.parent / "VERSION").read_text().strip()   # single source of the app version
+VERSION_H = ROOT / "native" / "src" / "common" / "f20_version.h"
 AREA = (32, 14, 1160, 428)                    # x, y, w, h of the content area
 IMG_BG, IMG_OFF, IMG_ON, IMG_PLAIN = 59100, 59110, 59111, 59112
+IMG_HELLO_BG, IMG_HELLO_TEXT = 59101, 59120   # Hello BMW page: plain starry background, the big text
+HELLO_OPEN, HELLO_CLOSE, HELLO_STATE = 41, 43, 102   # hmiActions (no plugin code): open page 102 / back to 100
+CLOSE_W, CLOSE_H = 220, 56
 EFFECTS = (("Snow", 21, 50, 60), ("Rain", 22, 51, 61), ("Meteor shower", 23, 52, 62))
 TILE_W, TILE_H = 250, 120
 EFFECT_Y, CAR_Y = 70, 250
@@ -55,8 +62,10 @@ def tiles(with_effects):
             out.append((title, action, status, art, ax + COLS[i], ay + EFFECT_Y))
         out.append(("Car picture", 31, 53, None, ax + COLS[0], ay + CAR_Y))
         out.append(("Restart iDrive", 32, 54, None, ax + COLS[1], ay + CAR_Y))
+        out.append(("Hello BMW", HELLO_OPEN, None, None, ax + COLS[2], ay + CAR_Y))
     else:
         out.append(("Restart iDrive", 32, 54, None, ax + COLS[0], ay + EFFECT_Y))
+        out.append(("Hello BMW", HELLO_OPEN, None, None, ax + COLS[1], ay + EFFECT_Y))
     return out
 
 
@@ -75,22 +84,57 @@ def build_xml(with_effects):
     props(ET.SubElement(comps, "image", id="300", model="70"), *AREA, image=True)
     cid = 310
     for title, action, status, art, x, y in tiles(with_effects):
-        ET.SubElement(actions, "raAction", id=str(action))
-        ET.SubElement(models, "raDataModel", id=str(status), modelType="Richtext")
+        if action == HELLO_OPEN:
+            ET.SubElement(actions, "hmiAction", id=str(action), target=str(HELLO_STATE))
+        else:
+            ET.SubElement(actions, "raAction", id=str(action))
+            ET.SubElement(models, "raDataModel", id=str(status), modelType="Richtext")
         art_model = art if art else 71 + cid - 310
         ET.SubElement(models, "imageIdModel", id=str(art_model), imageId=str(IMG_OFF if art else IMG_PLAIN))
         props(ET.SubElement(comps, "image", id=str(cid), model=str(art_model)), x, y, TILE_W, TILE_H, image=True)
         props(ET.SubElement(comps, "button", id=str(cid + 1), action=str(action), text=title), x, y + 14, TILE_W, 54)
-        props(ET.SubElement(comps, "label", id=str(cid + 2), model=str(status)), x + 10, y + 70, TILE_W - 20, 36)
+        if status:
+            label = ET.SubElement(comps, "label", id=str(cid + 2), model=str(status))
+        else:
+            label = ET.SubElement(comps, "label", id=str(cid + 2), text="show message")
+        props(label, x + 10, y + 70, TILE_W - 20, 36)
         cid += 10
     if with_effects:
         ET.SubElement(models, "raDataModel", id="55", modelType="Richtext")
         props(ET.SubElement(comps, "label", id="390", model="55"), AREA[0] + 850, AREA[1] + 300, 300, 100)
+    build_hello_state(root.find("pluginApp/hmiStates"), actions, models)
     ET.indent(root, space="  ")
     ET.ElementTree(root).write(OUT / "F20Tools.xml", encoding="utf-8", xml_declaration=True)
 
 
-def background(with_effects):
+def hello_layout():
+    """Screen rectangles of the Hello BMW page: (text image), (Close button)."""
+    ax, ay, aw, ah = AREA
+    text = (ax, ay + 70, aw, 220)
+    close = (ax + (aw - CLOSE_W) // 2, ay + 316, CLOSE_W, CLOSE_H)
+    return text, close
+
+
+def build_hello_state(states, actions, models):
+    ET.SubElement(actions, "hmiAction", id=str(HELLO_CLOSE), target="100")
+    ET.SubElement(models, "imageIdModel", id="200", imageId=str(IMG_HELLO_BG))
+    ET.SubElement(models, "imageIdModel", id="201", imageId=str(IMG_HELLO_TEXT))
+    state = ET.SubElement(states, "hmiState", id=str(HELLO_STATE), text="Hello BMW")
+    comps = ET.SubElement(state, "components")
+    props(ET.SubElement(comps, "image", id="500", model="200"), *AREA, image=True)
+    text, close = hello_layout()
+    props(ET.SubElement(comps, "image", id="510", model="201"), *text, image=True)
+    props(ET.SubElement(comps, "button", id="520", action=str(HELLO_CLOSE), text="Close"), *close)
+
+
+def hello_text_image():
+    w, h = AREA[2], 220
+    img = Image.new("RGBA", (w, h))
+    ImageDraw.Draw(img).text((w / 2, h / 2), "Hello BMW", font=font(110), fill="white", anchor="mm")
+    return img
+
+
+def background(with_effects, labels=True):
     w, h = AREA[2], AREA[3]
     img = Image.new("RGBA", (w, h))
     px = img.load()
@@ -105,15 +149,17 @@ def background(with_effects):
         x, y, r = rnd.uniform(0, w), rnd.uniform(0, h), rnd.choice((0.8, 1.0, 1.4, 1.9))
         a = rnd.randint(120, 255)
         draw.ellipse((x - r, y - r, x + r, y + r), fill=(255, 255, 255, a))
+    if not labels:
+        return img
     for i, c in enumerate(("#4fa8ff", "#1c4fa0")):     # title accent stripes
         draw.polygon([(20 + i * 12, 34), (30 + i * 12, 14), (37 + i * 12, 14), (27 + i * 12, 34)], fill=c)
     draw.text((50, 12), "F20 Tools", font=font(24), fill="white")
+    ver = "v" + VERSION                                 # version, top-right corner
+    vf = font(16, bold=False)
+    draw.text((w - 24 - draw.textlength(ver, font=vf), 18), ver, font=vf, fill="#c8d4e6")
     small = font(13, bold=False)
-    if with_effects:
+    if with_effects:                                    # Tobi: no "CAR" heading (v1.0.1)
         draw.text((COLS[0], EFFECT_Y - 22), "SCREEN EFFECTS", font=small, fill="#c8d4e6")
-        draw.text((COLS[0], CAR_Y - 22), "CAR", font=small, fill="#c8d4e6")
-    else:
-        draw.text((COLS[0], EFFECT_Y - 22), "CAR", font=small, fill="#c8d4e6")
     return img
 
 
@@ -133,10 +179,16 @@ def png(img):
     return b.getvalue()
 
 
+def write_version_header():
+    VERSION_H.write_text("// Generated by source/tools/make_f20tools.py from F20Tools-main/VERSION. Do not edit.\n"
+                         "#ifndef F20_VERSION\n#define F20_VERSION \"%s\"\n#endif\n" % VERSION)
+
+
 def build_images(with_effects):
     with ZipFile(OUT / "F20Tools_ALL_Images.zip", "w", ZIP_DEFLATED) as z:
         for ident, img in ((IMG_BG, background(with_effects)), (IMG_OFF, tile(False)),
-                           (IMG_ON, tile(True)), (IMG_PLAIN, tile(False))):
+                           (IMG_ON, tile(True)), (IMG_PLAIN, tile(False)),
+                           (IMG_HELLO_BG, background(with_effects, labels=False)), (IMG_HELLO_TEXT, hello_text_image())):
             z.writestr(ZipInfo(f"{ident}.png"), png(img), ZIP_DEFLATED)
 
 
@@ -146,7 +198,7 @@ def preview(path, with_effects):
     screen.alpha_composite(background(with_effects), (AREA[0], AREA[1]))
     d = ImageDraw.Draw(screen)
     states = {"Snow": "On", "Rain": "Off", "Meteor shower": "Off", "Car picture": "Install from USB / restore",
-              "Restart iDrive": "asks first"}
+              "Restart iDrive": "asks first", "Hello BMW": "show message"}
     for title, action, status, art, x, y in tiles(with_effects):
         on = states[title] == "On"
         screen.alpha_composite(tile(on), (x, y))
@@ -161,6 +213,21 @@ def preview(path, with_effects):
     screen.convert("RGB").save(path)
 
 
+def preview_hello(path):
+    """Mock-up of state 102. Close is drawn focused, as iDrive should focus the only button."""
+    screen = Image.new("RGBA", (1280, 480), "black")
+    screen.alpha_composite(background(False, labels=False), (AREA[0], AREA[1]))
+    text, close = hello_layout()
+    screen.alpha_composite(hello_text_image(), (text[0], text[1]))
+    b = Image.new("RGBA", (CLOSE_W, CLOSE_H))
+    ImageDraw.Draw(b).rounded_rectangle((0, 0, CLOSE_W - 1, CLOSE_H - 1), radius=10, fill=(14, 22, 38, 225),
+                                        outline=(235, 240, 250, 255), width=3)
+    screen.alpha_composite(b, (close[0], close[1]))
+    ImageDraw.Draw(screen).text((close[0] + CLOSE_W / 2, close[1] + CLOSE_H / 2), "Close", font=font(22),
+                                fill="white", anchor="mm")
+    screen.convert("RGB").save(path)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--with-effects", action="store_true")
@@ -168,9 +235,12 @@ def main():
     a = ap.parse_args()
     build_xml(a.with_effects)
     build_images(a.with_effects)
+    write_version_header()
     if a.preview:
         preview(a.preview, a.with_effects)
-    print("wrote", OUT / "F20Tools.xml", "and F20Tools_ALL_Images.zip", "(with effects)" if a.with_effects else "(v0.1)")
+        p = Path(a.preview)
+        preview_hello(p.with_name(p.stem + "-hello" + p.suffix))
+    print("F20 Tools v" + VERSION + ": wrote", OUT / "F20Tools.xml", "and F20Tools_ALL_Images.zip", "(with effects)" if a.with_effects else "(v0.1)")
 
 
 if __name__ == "__main__":

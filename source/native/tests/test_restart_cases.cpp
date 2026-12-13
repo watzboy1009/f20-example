@@ -143,6 +143,23 @@ int main() {
       check(c.status() == "asks first" && c.restarts() == 0, "no restart, status ok");
       check(c.clock->pending() == 0, "no leftover timers"); }
 
+    // ---------------- Hello BMW (v1.0.1) ----------------
+    // The Hello BMW tile is an hmiAction: iDrive itself opens page 102, so the plugin only sees page 100
+    // hidden (opening Hello) and shown again (Close).
+    { CASE("H7", "open Hello BMW and Close back: page is unchanged");
+      Car c; c.page(true); c.page(false); c.page(true);
+      check(c.status() == "asks first", "status"); check(c.restarts() == 0, "no restart");
+      check(f20_fake_procs.empty(), "no process started"); }
+
+    { CASE("E16", "opening Hello BMW while Restart asks cancels the question");
+      Car c; c.press(); c.page(false); c.page(true);
+      check(c.status() == "asks first", "status reset"); c.press();
+      check(c.restarts() == 0, "press after Close only asks"); check(c.status() == "Press again to restart", "asks"); }
+
+    { CASE("E17", "Hello BMW / Close actions sent to the plugin by mistake do nothing");
+      Car c; bmw::Parcel none; fake_fire(0, 41u, none); fake_fire(0, 43u, none);
+      check(f20_fake_procs.empty(), "no process started"); check(c.status() == "asks first", "status"); }
+
     printf("\n%d cases, %d failed checks\n", cases, failures);
     return failures ? 1 : 0;
 }

@@ -9,7 +9,7 @@ Cài WSL Ubuntu trên Windows, rồi: `sudo apt install g++ make python3-pip && 
 
 **Bước 2. 💻 Chạy test**
 `cd F20Tools-main/source/native && make -f host-test.mk test`
-✅ `21 cases, 0 failed checks`, `all passed` hai lần và `XML OK`.
+✅ `24 cases, 0 failed checks`, layout `0 failed`, `all passed` hai lần và `XML OK`.
 Muốn tự bấm thử: `make -f host-test.mk sim && ./build/restart-sim` (xem `source/native/simulator/README.md`).
 
 **Bước 3. 💻 Xem / chỉnh giao diện** (tuỳ chọn)

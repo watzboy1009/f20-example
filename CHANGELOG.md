@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.0.1 (2026-12-13, chưa thử trên xe)
+- Hello BMW: ô mới mở trang 102 toàn màn hình với chữ "Hello BMW" và nút Close quay về trang F20 Tools. Chỉ XML + ảnh, không đổi code plugin.
+- Bỏ chữ "CAR" trên trang F20 Tools.
+- Số phiên bản hiện ở góc phải trên trang F20 Tools. Một nguồn duy nhất: file `VERSION` ở thư mục gốc.
+- Test giao diện `tests/check_layout.py` (L1–L10); đã bắt và sửa lỗi trùng model 81.
+- Thêm test H7, E16, E17 (24 case Restart + Hello). Simulator có trang Hello BMW (lệnh `h`, `c`).
+
 ## v0.1 (đang làm, chưa thử trên xe)
 - Mục F20 Tools trong My Vehicle, nền xanh sao.
 - Restart iDrive: lần bấm đầu hiện "Press again to restart", bấm lần nữa trong 5 giây thì khởi động lại; quá 5 giây thì huỷ.

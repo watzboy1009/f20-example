@@ -9,11 +9,16 @@
     <actions>
       <hmiAction id="10" target="100" />
       <raAction id="32" />
+      <hmiAction id="41" target="102" />
+      <hmiAction id="43" target="100" />
     </actions>
     <models>
       <imageIdModel id="70" imageId="59100" />
       <raDataModel id="54" modelType="Richtext" />
       <imageIdModel id="71" imageId="59112" />
+      <imageIdModel id="81" imageId="59112" />
+      <imageIdModel id="200" imageId="59101" />
+      <imageIdModel id="201" imageId="59120" />
     </models>
     <hmiStates>
       <hmiState id="100" text="F20 Tools">
@@ -54,6 +59,64 @@
               <property id="10" value="36" />
             </properties>
           </label>
+          <image id="320" model="81">
+            <properties>
+              <property id="20" value="342" />
+              <property id="21" value="84" />
+              <property id="9" value="250" />
+              <property id="10" value="120" />
+              <property id="2" value="false" />
+              <property id="3" value="true" />
+            </properties>
+          </image>
+          <button id="321" action="41" text="Hello BMW">
+            <properties>
+              <property id="20" value="342" />
+              <property id="21" value="98" />
+              <property id="9" value="250" />
+              <property id="10" value="54" />
+            </properties>
+          </button>
+          <label id="322" text="show message">
+            <properties>
+              <property id="20" value="352" />
+              <property id="21" value="154" />
+              <property id="9" value="230" />
+              <property id="10" value="36" />
+            </properties>
+          </label>
+        </components>
+      </hmiState>
+      <hmiState id="102" text="Hello BMW">
+        <components>
+          <image id="500" model="200">
+            <properties>
+              <property id="20" value="32" />
+              <property id="21" value="14" />
+              <property id="9" value="1160" />
+              <property id="10" value="428" />
+              <property id="2" value="false" />
+              <property id="3" value="true" />
+            </properties>
+          </image>
+          <image id="510" model="201">
+            <properties>
+              <property id="20" value="32" />
+              <property id="21" value="84" />
+              <property id="9" value="1160" />
+              <property id="10" value="220" />
+              <property id="2" value="false" />
+              <property id="3" value="true" />
+            </properties>
+          </image>
+          <button id="520" action="43" text="Close">
+            <properties>
+              <property id="20" value="502" />
+              <property id="21" value="330" />
+              <property id="9" value="220" />
+              <property id="10" value="56" />
+            </properties>
+          </button>
         </components>
       </hmiState>
     </hmiStates>

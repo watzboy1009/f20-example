@@ -35,6 +35,16 @@ không có gì thật sự khởi động lại.
 | E14 | Tin nhắn hẹn giờ lạ | Chuyển cho iDrive xử lý, không đụng tới |
 | E15 | 50 lần hỏi rồi để hết hạn | Trạng thái đúng, không rò hẹn giờ |
 
+## Hello BMW (v1.0.1)
+
+| ID | Tình huống | Kết quả mong đợi |
+| --- | --- | --- |
+| H7 | Mở Hello BMW rồi Close | Trang F20 Tools vẫn "asks first", không chạy gì |
+| E16 | Restart đang hỏi, mở Hello BMW, Close | Câu hỏi bị huỷ; bấm Restart chỉ hỏi lại |
+| E17 | Action 41/43 lỡ gửi xuống plugin | Không có gì xảy ra |
+
+Tổng: 24 case (7 happy, 17 edge).
+
 ## Chưa kiểm tra được trên máy tính
 Bản build QNX nạp được trên xe, `sysmgr_reboot()` thật sự khởi động lại, giao diện hiển thị đúng vị trí.
 Những điểm này kiểm tra ở bước 9 của `docs/Restart iDrive plan.md`.

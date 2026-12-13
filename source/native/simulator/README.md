@@ -1,4 +1,4 @@
-# Simulator: Restart iDrive trên máy tính
+# Simulator: Restart iDrive + Hello BMW trên máy tính
 
 Chạy **mã plugin thật** (`src/plugins/f20_tools.cpp`) với iDrive giả và đồng hồ ảo. Không kết nối xe,
 không khởi động lại gì thật. Ô "Restart iDrive" được vẽ bằng chữ trong cửa sổ dòng lệnh.
@@ -22,6 +22,8 @@ không khởi động lại gì thật. Ô "Restart iDrive" được vẽ bằng
 | `p` hoặc Enter | Bấm Restart iDrive |
 | `w 3` | Chờ 3 giây (giờ ảo, chạy ngay) |
 | `o` / `l` | Mở / rời trang F20 Tools |
+| `h` | Bấm ô Hello BMW (mở trang toàn màn hình) |
+| `c` | Bấm Close (quay lại F20 Tools) |
 | `f` | Bật/tắt giả lập "chương trình khởi động lại không chạy được" |
 | `e` | Giả lập chương trình chạy xong mà iDrive không khởi động lại |
 | `q` | Thoát |
@@ -33,3 +35,5 @@ Khi khởi động lại thành công, sau 1,5 giây ảo màn hình "tắt", iD
 - Để quá hạn: `p`, `w 6`, `p` (chỉ hỏi lại)
 - Rời trang khi đang hỏi: `p`, `l`
 - Lỗi thiếu file: `f`, `p`, `p`
+- Hello BMW: `o`, `h`, `c`
+- Mở Hello khi Restart đang hỏi: `p`, `h`, `c` (câu hỏi bị huỷ)
