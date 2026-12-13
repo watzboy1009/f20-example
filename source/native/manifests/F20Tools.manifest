@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<plugin>
+  <name>F20Tools</name>
+  <type>App</type>
+  <file>{pluginDir}/F20Tools</file>
+  <config>
+    <autoStart>yes</autoStart>
+    <dependencies><pluginAppConnector>
+      <!-- Must be unique on the head unit. iDriveDeck uses 112, 115-120, 123, 217, 218, 243-245.
+           Check every *.manifest in /var/opt/hmi/data/ID5/Plugins before installing ("Restart iDrive plan.md", step 5). -->
+      <type>Etch</type><id>141</id><asyncCallbacks>yes</asyncCallbacks>
+    </pluginAppConnector></dependencies>
+    <parameters><DescFile>{pluginDir}/F20Tools.xml</DescFile><ImageDBFile>{pluginDir}/F20Tools_ALL_Images.zip</ImageDBFile></parameters>
+  </config>
+</plugin>

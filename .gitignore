@@ -1,0 +1,32 @@
+# Native build outputs and BMW/QNX files that must not be published
+source/native/build/
+source/native/out/
+source/native/frameworks/
+source/native/runtime/
+*.o
+*.so
+*.a
+*.exe
+*.dll
+
+# Installer build outputs (payload is staged at build time)
+F20-release/dist/
+F20-release/out/
+F20-release/payload/*
+!F20-release/payload/PLACEHOLDER.txt
+
+# Old notes replaced by "Restart iDrive plan.md"
+source/docs/STEPS.md
+
+# Secrets and local settings
+.env
+*.pem
+*.key
+.claude/settings.local.json
+
+# Editor / OS clutter
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
+__pycache__/

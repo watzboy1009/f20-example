@@ -1,0 +1,61 @@
+<?xml version='1.0' encoding='utf-8'?>
+<pluginApps>
+  <pluginApp applicationType="VehicleInformation" applicationWeight="231" text="F20 Tools">
+    <entryButton id="1" action="10">
+      <properties>
+        <property id="23" value="2" />
+      </properties>
+    </entryButton>
+    <actions>
+      <hmiAction id="10" target="100" />
+      <raAction id="32" />
+    </actions>
+    <models>
+      <imageIdModel id="70" imageId="59100" />
+      <raDataModel id="54" modelType="Richtext" />
+      <imageIdModel id="71" imageId="59112" />
+    </models>
+    <hmiStates>
+      <hmiState id="100" text="F20 Tools">
+        <components>
+          <image id="300" model="70">
+            <properties>
+              <property id="20" value="32" />
+              <property id="21" value="14" />
+              <property id="9" value="1160" />
+              <property id="10" value="428" />
+              <property id="2" value="false" />
+              <property id="3" value="true" />
+            </properties>
+          </image>
+          <image id="310" model="71">
+            <properties>
+              <property id="20" value="72" />
+              <property id="21" value="84" />
+              <property id="9" value="250" />
+              <property id="10" value="120" />
+              <property id="2" value="false" />
+              <property id="3" value="true" />
+            </properties>
+          </image>
+          <button id="311" action="32" text="Restart iDrive">
+            <properties>
+              <property id="20" value="72" />
+              <property id="21" value="98" />
+              <property id="9" value="250" />
+              <property id="10" value="54" />
+            </properties>
+          </button>
+          <label id="312" model="54">
+            <properties>
+              <property id="20" value="82" />
+              <property id="21" value="154" />
+              <property id="9" value="230" />
+              <property id="10" value="36" />
+            </properties>
+          </label>
+        </components>
+      </hmiState>
+    </hmiStates>
+  </pluginApp>
+</pluginApps>

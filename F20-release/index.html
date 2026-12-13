@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="vi"><head><meta charset="utf-8"><title>F20 Tools Installer</title>
+<style>
+body{font:15px/1.5 system-ui,sans-serif;background:#0f1724;color:#e8eef7;max-width:760px;margin:24px auto;padding:0 16px}
+h1{font-size:22px;margin:0 0 4px}h2{font-size:16px;margin:22px 0 8px;color:#9fc4ff}
+.card{background:#16202e;border:1px solid #2b3a50;border-radius:10px;padding:14px 16px;margin:10px 0}
+label{display:block;margin:6px 0 2px;color:#b9c6d8}input[type=text],input[type=password],select{width:100%;box-sizing:border-box;padding:7px;border-radius:6px;border:1px solid #3a4c66;background:#0f1724;color:#e8eef7}
+button{background:#1c69d4;color:#fff;border:0;border-radius:6px;padding:8px 14px;margin:8px 6px 0 0;cursor:pointer}button:disabled{opacity:.4;cursor:default}
+button.danger{background:#b3402e}.mono{font-family:ui-monospace,monospace;word-break:break-all}
+.ok{color:#7fe0a0}.bad{color:#ff9b8a}.muted{color:#8796ab}ul{margin:4px 0;padding-left:20px}
+</style></head><body>
+<h1>F20 Tools Installer</h1>
+<div class="muted">Xe đỗ, iDrive bật, nối cáp ENET, đã bật SSH tạm thời (Bavarian SSH Client).</div>
+
+<h2>1. Kết nối</h2>
+<div class="card">
+<button id="find">Tìm xe tự động</button>
+<label>IP đầu iDrive</label><input id="head" type="text" placeholder="169.254.199.119">
+<label>IP máy tính trên cáp ENET (để trống nếu không biết)</label><input id="local" type="text">
+<label>Mật khẩu SSH</label><input id="pw" type="password" autocomplete="off">
+<button id="connect">Kết nối</button>
+<div id="fpbox" hidden><p>Fingerprint của đầu iDrive:<br><span id="fp" class="mono"></span></p>
+<label><input type="checkbox" id="fpok"> Tôi đã kiểm tra, đây đúng là xe của tôi</label></div>
+</div>
+
+<h2>2. Kiểm tra (chỉ đọc)</h2>
+<div class="card"><button id="check" disabled>Kiểm tra tương thích</button><div id="report"></div></div>
+
+<h2>3. Cài hoặc gỡ</h2>
+<div class="card">
+<label><input type="checkbox" id="parked"> Xe đang đỗ và tôi đồng ý thay đổi đầu iDrive</label>
+<button id="install" disabled>Cài F20 Tools</button>
+<button id="uninstall" class="danger" disabled>Gỡ F20 Tools</button>
+<div id="result"></div>
+</div>
+<button id="quit" style="background:#3a4c66">Đóng installer</button>
+
+<script>
+const $=id=>document.getElementById(id);
+let ready=false;
+async function call(op,extra){
+  const body=Object.assign({operation:op,head:$('head').value.trim(),local:$('local').value.trim(),
+    password:$('pw').value,fingerprint:$('fpok').checked?$('fp').textContent:''},extra||{});
+  const r=await fetch(location.pathname+(op==='quit'?'quit':'op'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  return op==='quit'?{}:r.json();
+}
+function esc(s){return String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))}
+function update(){const fp=$('fpok').checked;$('check').disabled=!fp;$('install').disabled=!(fp&&ready&&$('parked').checked);$('uninstall').disabled=!(fp&&$('parked').checked)}
+['fpok','parked'].forEach(id=>$(id).onchange=update);
+$('find').onclick=async()=>{const a=await call('discover');if(a.error){alert(a.error);return}
+  const e=a.endpoints[0];$('head').value=e.head;$('local').value=e.local;};
+$('connect').onclick=async()=>{$('fpok').checked=false;update();const a=await call('connect',{fingerprint:''});
+  if(a.error){alert(a.error);return}$('fp').textContent=a.fingerprint;$('fpbox').hidden=false;};
+$('check').onclick=async()=>{$('report').innerHTML='Đang kiểm tra...';const a=await call('check');
+  if(a.error){$('report').innerHTML='<p class="bad">'+esc(a.error)+'</p>';return}
+  const r=a.report;ready=r.ready;
+  $('report').innerHTML='<p>Firmware: '+esc(r.firmware||'?')+' · Màn hình: '+esc(r.screen||'?')+' · F20 Tools '+esc(a.version)+(r.installed?' (đã có bản cài)':'')+'</p>'+
+   (r.ready?'<p class="ok">Sẵn sàng cài.</p>':'<p class="bad">Chưa cài được:</p><ul>'+r.problems.map(p=>'<li>'+esc(p)+'</li>').join('')+'</ul>')+
+   (r.notes&&r.notes.length?'<ul class="muted">'+r.notes.map(p=>'<li>'+esc(p)+'</li>').join('')+'</ul>':'');update();};
+async function change(op){$('result').innerHTML='Đang thực hiện...';const a=await call(op);
+  const r=a.result||{message:a.error};$('result').innerHTML='<p class="'+(r.ok?'ok':'bad')+'">'+esc(r.message)+'</p>';}
+$('install').onclick=()=>change('install');$('uninstall').onclick=()=>change('uninstall');
+$('quit').onclick=async()=>{await call('quit');document.body.innerHTML='<p>Đã đóng installer.</p>'};
+</script></body></html>
