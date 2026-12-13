@@ -1,7 +1,7 @@
 # F20 Tools
 
 App riêng cho BMW iDrive 6 (NBT Evo ID6), thêm mục **F20 Tools** trong *My Vehicle*.
-Cấu trúc thư mục theo iDriveDeck-main. **Phiên bản hiện tại: v1.0.1** (file `VERSION`, hiện ở góc phải trang F20 Tools).
+Cấu trúc thư mục theo iDriveDeck-main. **Phiên bản hiện tại: v1.0.1.1** (file `VERSION`, hiện ở góc phải trang F20 Tools).
 
 ![F20 Tools v0.1](images/f20tools-v0.1-preview.png)
 

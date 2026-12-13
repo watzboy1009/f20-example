@@ -126,7 +126,7 @@ func main() {
 	p, perr := loadPayload(bundled)
 	if *simulate {
 		sim = newSimCar()
-		p, perr = demoPayload("1.0.1 (simulated)"), nil
+		p, perr = demoPayload("1.0.1.1 (simulated)"), nil
 		page = []byte(strings.Replace(string(page), "<!--SIMULATION-->", simBanner, 1))
 	}
 	ln, err := net.Listen("tcp4", "127.0.0.1:0")

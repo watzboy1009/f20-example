@@ -331,7 +331,7 @@ func TestPayloadNeedsEveryVariant(t *testing.T) {
 func TestSimulateWholeFlow(t *testing.T) {
 	sim = newSimCar()
 	defer func() { sim = nil }()
-	p := demoPayload("1.0.1 (simulated)")
+	p := demoPayload("1.0.1.1 (simulated)")
 	op := func(o string, feats ...string) answer {
 		return handle(request{Operation: o, Fingerprint: simFingerprint, Features: feats}, p, nil)
 	}
