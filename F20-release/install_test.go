@@ -4,7 +4,11 @@ package main
 //   go test ./...
 
 import (
+	"archive/zip"
 	"errors"
+	"fmt"
+	"io"
+	"sort"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -331,7 +335,7 @@ func TestPayloadNeedsEveryVariant(t *testing.T) {
 func TestSimulateWholeFlow(t *testing.T) {
 	sim = newSimCar()
 	defer func() { sim = nil }()
-	p := demoPayload("1.0.1.1 (simulated)")
+	p := demoPayload("1.0.1.2 (simulated)")
 	op := func(o string, feats ...string) answer {
 		return handle(request{Operation: o, Fingerprint: simFingerprint, Features: feats}, p, nil)
 	}
@@ -373,5 +377,124 @@ func TestDemoPayloadMatchesRealLayout(t *testing.T) {
 	}
 	if c := newSimCar(); !check(c, p).Ready {
 		t.Error("demo payload does not fit the simulated car")
+	}
+}
+
+// ---------------------------------------------------------------- car picture finder (read only)
+
+func snapshot(c *simCar) string {
+	var keys []string
+	for k, v := range c.files {
+		keys = append(keys, k+"="+string(v))
+	}
+	for k := range c.dirs {
+		keys = append(keys, k+"/")
+	}
+	sort.Strings(keys)
+	return strings.Join(keys, "\n")
+}
+
+func scanZip(t *testing.T, path string) map[string]string {
+	t.Helper()
+	zr, err := zip.OpenReader(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer zr.Close()
+	out := map[string]string{}
+	for _, f := range zr.File {
+		rc, _ := f.Open()
+		b, _ := io.ReadAll(rc)
+		rc.Close()
+		out[f.Name] = string(b)
+	}
+	return out
+}
+
+func TestFindPictureIsReadOnly(t *testing.T) {
+	dir := t.TempDir()
+	downloadsDir = func() string { return dir }
+	c := newSimCar()
+	addDemoPictures(c)
+	before := snapshot(c)
+	r, err := findCarPicture(c, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if snapshot(c) != before {
+		t.Error("the finder changed the car")
+	}
+	if len(c.unknown) != 0 {
+		t.Errorf("unexpected commands: %q", c.unknown)
+	}
+	if r.Files != 4 || r.Candidates != 2 || r.Copied != 2 || !strings.HasPrefix(r.Zip, dir) {
+		t.Fatalf("%+v", r)
+	}
+	z := scanZip(t, r.Zip)
+	if z["pictures/bmw__id6l__vehicle__car_exterior_f20.png"] != "demo picture of an F20" {
+		t.Error("candidate picture not in the zip")
+	}
+	if _, ok := z["pictures/bmw__id6l__widgetasset__icons__phone.png"]; ok {
+		t.Error("an unrelated icon was copied")
+	}
+	if !strings.Contains(z["files-all.txt"], "widgetasset/controller/scene.pbx") || !strings.Contains(z["report.txt"], "Nothing on the car was changed") {
+		t.Error("listing or report missing")
+	}
+}
+
+func TestFindPictureWithoutFolder(t *testing.T) {
+	downloadsDir = func() string { return t.TempDir() }
+	if _, err := findCarPicture(newSimCar(), ""); err == nil || !strings.Contains(err.Error(), "not found") {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestFindPictureLimits(t *testing.T) {
+	downloadsDir = func() string { return t.TempDir() }
+	c := newSimCar()
+	addDemoPictures(c)
+	base := "/fs/sda0/opt/hmi/ID5/data/ro/bmw/id6l/vehicle/"
+	c.files[base+"huge_car.png"] = make([]byte, maxCandidateBytes+1)
+	c.files[base+"bad name car.png"] = []byte("x") // space: refused by the path check, never read
+	for i := 0; i < maxCandidates+20; i++ {
+		c.files[fmt.Sprintf("%scar_%03d.png", base, i)] = []byte("p")
+	}
+	r, err := findCarPicture(c, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Copied > maxCandidates {
+		t.Errorf("copied %d", r.Copied)
+	}
+	z := scanZip(t, r.Zip)
+	if _, ok := z["pictures/bmw__id6l__vehicle__huge_car.png"]; ok {
+		t.Error("a file over the size limit was copied")
+	}
+}
+
+func TestReadOnlyPathCheck(t *testing.T) {
+	for _, p := range []string{"/fs/sda0/opt/hmi/ID5/data/ro/bmw/a.png", "/opt/hmi/ID5/data/ro/x"} {
+		if checkReadOnlyPath(p) != nil {
+			t.Error("rejected", p)
+		}
+	}
+	for _, p := range []string{"/etc/passwd", "/fs/sda0/opt/hmi/ID5/data/ro/../../../etc/shadow", "/fs/sda0/opt/hmi/ID5/data/ro/a'b", "/fs/sda0/opt/hmi/ID5/data/rw/x"} {
+		if checkReadOnlyPath(p) == nil {
+			t.Error("accepted", p)
+		}
+	}
+}
+
+func TestFindPictureWorksWithoutPayload(t *testing.T) {
+	sim = newSimCar()
+	addDemoPictures(sim)
+	defer func() { sim = nil }()
+	downloadsDir = func() string { return t.TempDir() }
+	a := handle(request{Operation: "find-picture", Fingerprint: simFingerprint}, payload{}, errors.New("no payload"))
+	if a.Error != "" || a.Scan == nil || a.Scan.Copied != 2 {
+		t.Fatalf("%+v", a)
+	}
+	if a := handle(request{Operation: "install", Fingerprint: simFingerprint, Features: all}, payload{}, errors.New("no payload")); a.Error == "" {
+		t.Error("install without payload must be refused")
 	}
 }

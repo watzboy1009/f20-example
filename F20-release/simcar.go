@@ -19,8 +19,9 @@ type simCar struct {
 	modes      map[string]uint32
 	uname      string
 	screen     string
-	corruptOn  string // a file name whose upload gets one byte flipped
-	failMoveTo string // a Move whose target equals this fails
+	corruptOn  string   // a file name whose upload gets one byte flipped
+	failMoveTo string   // a Move whose target equals this fails
+	unknown    []string // commands the simulated car did not know (tests: nothing unexpected was run)
 }
 
 func newSimCar() *simCar {
@@ -43,8 +44,45 @@ func (c *simCar) Run(cmd string) (string, error) {
 		return c.screen, nil
 	case strings.Contains(cmd, "nbt_version"):
 		return "NBTevo_N18032I", nil
+	case strings.HasPrefix(cmd, "test -d '") && strings.HasSuffix(cmd, "'"):
+		if c.dirs[strings.TrimSuffix(strings.TrimPrefix(cmd, "test -d '"), "'")] {
+			return "", nil
+		}
+		return "", errors.New("no such folder")
+	case strings.HasPrefix(cmd, "find '") && strings.HasSuffix(cmd, "' -type f"):
+		dir := strings.TrimSuffix(strings.TrimPrefix(cmd, "find '"), "' -type f")
+		var out []string
+		for k := range c.files {
+			if strings.HasPrefix(k, dir+"/") {
+				out = append(out, k)
+			}
+		}
+		sort.Strings(out)
+		return strings.Join(out, "\n") + "\n", nil
 	}
+	c.unknown = append(c.unknown, cmd)
 	return "", errors.New("unknown command")
+}
+
+// ReadSystemFile reads a BMW interface file (read only).
+func (c *simCar) ReadSystemFile(p string) ([]byte, error) {
+	if err := checkReadOnlyPath(p); err != nil {
+		return nil, err
+	}
+	return c.ReadFile(p)
+}
+
+// addDemoPictures puts a few pretend BMW interface files on the simulated car.
+func addDemoPictures(c *simCar) {
+	base := "/fs/sda0/opt/hmi/ID5/data/ro/bmw/id6l"
+	for _, d := range []string{"/fs/sda0", "/fs/sda0/opt", "/fs/sda0/opt/hmi", "/fs/sda0/opt/hmi/ID5", "/fs/sda0/opt/hmi/ID5/data",
+		"/fs/sda0/opt/hmi/ID5/data/ro", "/fs/sda0/opt/hmi/ID5/data/ro/bmw", base, base + "/widgetasset", base + "/vehicle"} {
+		c.dirs[d] = true
+	}
+	c.files[base+"/vehicle/car_exterior_f20.png"] = []byte("demo picture of an F20")
+	c.files[base+"/vehicle/car_exterior_x5.png"] = []byte("demo picture of an X5")
+	c.files[base+"/widgetasset/controller/scene.pbx"] = []byte("demo scene")
+	c.files[base+"/widgetasset/icons/phone.png"] = []byte("demo icon")
 }
 func (c *simCar) ReadFile(p string) ([]byte, error) {
 	d, ok := c.files[p]

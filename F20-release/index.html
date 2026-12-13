@@ -41,6 +41,16 @@ button.danger{background:#b3402e}.mono{font-family:ui-monospace,monospace;word-b
 <button id="uninstall" class="danger" disabled>Uninstall all of F20 Tools</button>
 <div id="result"></div>
 </div>
+<h2>4. Car picture finder (read only)</h2>
+<div class="card">
+<div class="muted">Looks for the file that holds the car picture in My Vehicle. It changes nothing on the car.
+It only runs <span class="mono">uname -a</span>, <span class="mono">cat /opt/sys/etc/nbt_version.txt</span>,
+<span class="mono">find /fs/sda0/opt/hmi/ID5/data/ro -type f</span> and <span class="mono">cat</span> on image files whose
+path mentions the car, then saves a zip in your Downloads folder.</div>
+<label><input type="checkbox" id="picopt"> Car picture finder <span class="muted">(read only: scan the car, save a zip on this computer)</span></label>
+<button id="findpic" disabled>Run car picture finder</button>
+<div id="scan"></div>
+</div>
 <button id="quit" style="background:#3a4c66">Close installer</button>
 
 <script>
@@ -55,9 +65,9 @@ async function call(op,extra){
   return op==='quit'?{}:r.json();
 }
 function esc(s){return String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))}
-function update(){const fp=$('fpok').checked,n=chosen().length;$('nofeat').hidden=n>0;$('check').disabled=!fp;
+function update(){const fp=$('fpok').checked,n=chosen().length;$('nofeat').hidden=n>0;$('check').disabled=!fp;$('findpic').disabled=!(fp&&$('picopt').checked);
   $('install').disabled=!(fp&&ready&&n&&$('parked').checked);$('uninstall').disabled=!(fp&&$('parked').checked)}
-['fpok','parked'].forEach(id=>$(id).onchange=update);
+['fpok','parked','picopt'].forEach(id=>$(id).onchange=update);
 document.querySelectorAll('.feat').forEach(b=>b.onchange=update);
 function showInstalled(r){const have=r.installed_features||[];
   document.querySelectorAll('.st').forEach(s=>{s.textContent=have.includes(s.dataset.f)?'· on the car':'';s.className='st ok'});
@@ -76,5 +86,7 @@ $('check').onclick=async()=>{$('report').innerHTML='Checking...';const a=await c
 async function change(op){$('result').innerHTML='Working...';const a=await call(op,op==='install'?{features:chosen()}:{});
   const r=a.result||{message:a.error};$('result').innerHTML='<p class="'+(r.ok?'ok':'bad')+'">'+esc(r.message)+'</p>';}
 $('install').onclick=async()=>{await change('install');$('check').click()};$('uninstall').onclick=async()=>{await change('uninstall');$('check').click()};
+$('findpic').onclick=async()=>{$('scan').innerHTML='Scanning (read only)... this can take a minute.';const a=await call('find-picture');
+  $('scan').innerHTML=a.error?'<p class="bad">'+esc(a.error)+'</p>':'<p class="ok">'+esc(a.scan.message)+'</p>';};
 $('quit').onclick=async()=>{await call('quit');document.body.innerHTML='<p>Installer closed.</p>'};
 </script></body></html>

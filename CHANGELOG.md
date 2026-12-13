@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.0.1.2 (2026-12-14, chưa thử trên xe)
+- Bộ cài: **Car picture finder** (chỉ đọc, có ô tick riêng): quét thư mục giao diện BMW trên xe, lưu danh sách file và các ảnh có tên liên quan tới xe vào zip trong Downloads, để tìm file hình xe của My Vehicle (bước 1 của `source/docs/Car picture plan.md`). Không ghi gì lên xe. 24 test bộ cài.
+
 ## v1.0.1.1 (2026-12-14, chưa thử trên xe)
 - Bộ cài: tick chọn cài **Restart iDrive** và/hoặc **Hello BMW**, chỉ mục được chọn mới được cài; bỏ tick rồi cài lại để gỡ riêng một mục; nút **Gỡ toàn bộ** để gỡ F20 Tools khỏi xe. Bộ cài ghi `features.json` để biết xe đang có mục nào.
 - Bộ cài dùng tiếng Anh. Thêm chế độ `--simulate` (xe giả trong bộ nhớ) và `Try-without-car.bat` để bấm thử trên máy tính không cần xe.

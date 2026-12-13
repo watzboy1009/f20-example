@@ -32,6 +32,13 @@ Installs F20 Tools (BMW iDrive 6 / NBT Evo) over the ENET cable. After installin
 Then hold the volume knob to restart iDrive. Removed versions are kept in
 `/var/opt/hmi/data/ID5/PluginBackups/`; move a folder back into `Plugins` to restore it.
 
+## Car picture finder (read only)
+Step 4 of the page looks for the file that holds the car picture in My Vehicle. Tick **Car picture finder**, press
+**Run car picture finder**. It only runs `uname -a`, `cat /opt/sys/etc/nbt_version.txt`,
+`find /fs/sda0/opt/hmi/ID5/data/ro -type f` and `cat` on image files whose path mentions the car, and saves
+`F20Tools-car-picture-scan-<date>.zip` in your Downloads folder. Nothing on the car is changed. The zip holds BMW's
+own pictures: keep it private, do not share or commit it.
+
 ## Try it without a car
 Start the installer with `--simulate` (Windows: double-click `Try-without-car.bat`; macOS: run
 `./F20ToolsInstaller-Intel --simulate` or `./F20ToolsInstaller-AppleSilicon --simulate` in Terminal).
