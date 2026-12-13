@@ -11,10 +11,6 @@ Cấu trúc thư mục theo iDriveDeck-main.
 | v0.2 | Hiệu ứng màn hình: Snow / Rain / Meteor shower, mỗi lần một hiệu ứng | Mã + test xong, bật bằng `--effects` |
 | v0.3 | Car picture: cài ảnh xe từ USB / khôi phục | Chưa làm (ghi vào file hệ thống, cần thiết kế an toàn riêng) |
 
-Bản đầy đủ dự kiến (ảnh mô phỏng, nút thật do iDrive tự vẽ theo kiểu của nó):
-
-![F20 Tools đầy đủ](images/f20tools-full-preview.png)
-
 ## Đọc gì trước
 
 1. [Quick Start.md](Quick%20Start.md): tóm tắt 1 trang.

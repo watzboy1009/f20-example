@@ -30,3 +30,6 @@ source/docs/STEPS.md
 Thumbs.db
 .DS_Store
 __pycache__/
+
+# Reference mockup, kept locally only
+images/f20tools-full-preview.png
