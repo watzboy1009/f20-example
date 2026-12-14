@@ -37,3 +37,6 @@ F20Tools-car-picture-scan-*.zip
 
 # Backups of iDrive Appearance files taken by the installer (iDriveDeck add-ons)
 **/F20Tools-backups/
+
+# Local reference projects (junctions to other repos), read-only, never commit
+references/
