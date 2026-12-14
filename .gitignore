@@ -37,3 +37,6 @@ images/f20tools-full-preview.png
 # Car picture scans contain BMW firmware images: never commit
 F20Tools-car-picture-scan-*.zip
 **/F20Tools-car-picture-scan-*
+
+# Real CarPlay check reports from the car: never commit
+**/F20Tools-carplay-check-*

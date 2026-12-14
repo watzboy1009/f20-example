@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"sort"
 	"strings"
 	"testing"
@@ -335,7 +336,7 @@ func TestPayloadNeedsEveryVariant(t *testing.T) {
 func TestSimulateWholeFlow(t *testing.T) {
 	sim = newSimCar()
 	defer func() { sim = nil }()
-	p := demoPayload("1.0.1.2 (simulated)")
+	p := demoPayload("1.0.1.3 (simulated)")
 	op := func(o string, feats ...string) answer {
 		return handle(request{Operation: o, Fingerprint: simFingerprint, Features: feats}, p, nil)
 	}
@@ -496,5 +497,87 @@ func TestFindPictureWorksWithoutPayload(t *testing.T) {
 	}
 	if a := handle(request{Operation: "install", Fingerprint: simFingerprint, Features: all}, payload{}, errors.New("no payload")); a.Error == "" {
 		t.Error("install without payload must be refused")
+	}
+}
+
+// ---------------------------------------------------------------- CarPlay checker (read only)
+
+func TestCarPlayCheckReadOnlyAndAllowlisted(t *testing.T) {
+	dir := t.TempDir()
+	downloadsDir = func() string { return dir }
+	c := newSimCar()
+	addDemoCarPlay(c)
+	before := snapshot(c)
+	r, err := checkCarPlay(c, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if snapshot(c) != before {
+		t.Error("the checker changed the car")
+	}
+	allowed := map[string]bool{}
+	for _, cmd := range carPlayCommands {
+		allowed[cmd] = true
+	}
+	for _, cmd := range c.ran {
+		if !allowed[cmd] {
+			t.Errorf("command outside the allowlist: %q", cmd)
+		}
+	}
+	if len(c.ran) != len(carPlayCommands) {
+		t.Errorf("ran %d commands, want %d", len(c.ran), len(carPlayCommands))
+	}
+	if r.Firmware != "NBTevo_N18092L" || !r.CarPlayConfig || !strings.HasPrefix(r.Verdict, "CarPlay looks active") {
+		t.Fatalf("%+v", r)
+	}
+	if strings.Join(r.ConfigSections, ",") != "General,Audio,Wireless" {
+		t.Errorf("sections %q", r.ConfigSections)
+	}
+	if len(r.CarPlayProcs) != 2 || len(r.BluetoothProcs) != 1 || len(r.WifiProcs) != 2 {
+		t.Errorf("processes: cp %q bt %q wifi %q", r.CarPlayProcs, r.BluetoothProcs, r.WifiProcs)
+	}
+	if strings.Join(r.Interfaces, ",") != "lo0,en5,uap0" || len(r.FSCFiles) != 1 {
+		t.Errorf("interfaces %q fsc %q", r.Interfaces, r.FSCFiles)
+	}
+	rep, err := os.ReadFile(r.Saved)
+	if err != nil || !strings.Contains(string(rep), "nothing on the car was changed") || strings.Contains(string(rep), "192.168.100.1") {
+		t.Errorf("report missing, or it leaks addresses: %s", rep)
+	}
+}
+
+func TestCarPlayCheckNoCarPlay(t *testing.T) {
+	downloadsDir = func() string { return t.TempDir() }
+	c := newSimCar() // no carplay.ini, no processes
+	r, err := checkCarPlay(c, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.CarPlayConfig || !strings.HasPrefix(r.Verdict, "No CarPlay settings") {
+		t.Fatalf("%+v", r)
+	}
+}
+
+func TestCarPlayCheckNotRunningYet(t *testing.T) {
+	downloadsDir = func() string { return t.TempDir() }
+	c := newSimCar()
+	addDemoCarPlay(c)
+	c.outputs[cmdProcesses] = "     pid Arguments\n       1 procnto-instr\n"
+	r, _ := checkCarPlay(c, "")
+	if !strings.HasPrefix(r.Verdict, "CarPlay settings exist, but no CarPlay process") {
+		t.Fatalf("%+v", r)
+	}
+}
+
+func TestCarPlayCheckWorksWithoutPayload(t *testing.T) {
+	sim = newSimCar()
+	addDemoCarPlay(sim)
+	defer func() { sim = nil }()
+	downloadsDir = func() string { return t.TempDir() }
+	a := handle(request{Operation: "carplay-check", Fingerprint: simFingerprint}, payload{}, errors.New("no payload"))
+	if a.Error != "" || a.CarPlay == nil || !strings.Contains(a.CarPlay.Verdict, "SIMULATED") {
+		t.Fatalf("%+v", a)
+	}
+	if a := handle(request{Operation: "carplay-check"}, payload{}, errors.New("no payload")); a.Error == "" {
+		t.Error("must need the confirmed fingerprint")
 	}
 }

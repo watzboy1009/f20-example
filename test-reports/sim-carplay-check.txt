@@ -1,0 +1,25 @@
+F20 Tools CarPlay check (read only), 2026-12-14 01:13:12
+
+Firmware: NBTevo_N18092L
+Verdict: CarPlay looks active: its settings file exists and CarPlay processes are running.
+
+CarPlay settings (/var/opt/conn/carplay/carplay.ini): true, sections: General, Audio, Wireless
+CarPlay Advanced installed: false
+iDriveDeck Wired CarPlay installed: false
+CarPlay processes: /opt/conn/bin/carplay_server -c /var/opt/conn/carplay/carplay.ini; /opt/conn/bin/iap2d
+Bluetooth processes: io-bluetooth -d omap
+Wi-Fi processes: wpa_supplicant -i uap0; io-pkt-v6-hc -d devnp-wifi.so
+Network interfaces: lo0; en5; uap0
+FSC files (names only, contents not read): /var/opt/sys/fsc/demo_0x8F.fsc
+
+Commands run (nothing on the car was changed):
+$ uname -a
+$ cat /opt/sys/etc/nbt_version.txt
+$ cat /var/opt/conn/carplay/carplay.ini
+$ test -d /var/opt/hmi/data/rw/Plugins/CarPlayMenu
+  (no result: no such folder)
+$ test -d /var/opt/hmi/data/ID5/Plugins/WiredCarPlay
+  (no result: no such folder)
+$ pidin -f a
+$ ifconfig -a
+$ find /var/opt -name '*.fsc' -o -name '*FSC*' -o -name '*fsc*'

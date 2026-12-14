@@ -39,6 +39,13 @@ Step 4 of the page looks for the file that holds the car picture in My Vehicle. 
 `F20Tools-car-picture-scan-<date>.zip` in your Downloads folder. Nothing on the car is changed. The zip holds BMW's
 own pictures: keep it private, do not share or commit it.
 
+## CarPlay checker (read only)
+Step 5 shows how CarPlay, Wi-Fi and Bluetooth are set up on the head unit. Tick **CarPlay checker**, press
+**Run CarPlay checker**. It only runs `uname -a`, `cat /opt/sys/etc/nbt_version.txt`,
+`cat /var/opt/conn/carplay/carplay.ini`, two `test -d` for CarPlay add-ons, `pidin -f a`, `ifconfig -a` and a `find`
+for FSC file names (their contents are never read), and saves `F20Tools-carplay-check-<date>.txt` in Downloads.
+Nothing on the car is changed. The report lists program names and interface names only (no addresses).
+
 ## Try it without a car
 Start the installer with `--simulate` (Windows: double-click `Try-without-car.bat`; macOS: run
 `./F20ToolsInstaller-Intel --simulate` or `./F20ToolsInstaller-AppleSilicon --simulate` in Terminal).

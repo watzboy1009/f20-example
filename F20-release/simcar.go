@@ -19,9 +19,11 @@ type simCar struct {
 	modes      map[string]uint32
 	uname      string
 	screen     string
-	corruptOn  string   // a file name whose upload gets one byte flipped
-	failMoveTo string   // a Move whose target equals this fails
-	unknown    []string // commands the simulated car did not know (tests: nothing unexpected was run)
+	corruptOn  string            // a file name whose upload gets one byte flipped
+	failMoveTo string            // a Move whose target equals this fails
+	unknown    []string          // commands the simulated car did not know (tests: nothing unexpected was run)
+	ran        []string          // every command, in order
+	outputs    map[string]string // fixed answers for read-only commands (CarPlay checker)
 }
 
 func newSimCar() *simCar {
@@ -37,6 +39,10 @@ func newSimCar() *simCar {
 }
 
 func (c *simCar) Run(cmd string) (string, error) {
+	c.ran = append(c.ran, cmd)
+	if out, ok := c.outputs[cmd]; ok {
+		return out, nil
+	}
 	switch {
 	case strings.HasPrefix(cmd, "uname"):
 		return c.uname, nil
@@ -44,8 +50,8 @@ func (c *simCar) Run(cmd string) (string, error) {
 		return c.screen, nil
 	case strings.Contains(cmd, "nbt_version"):
 		return "NBTevo_N18032I", nil
-	case strings.HasPrefix(cmd, "test -d '") && strings.HasSuffix(cmd, "'"):
-		if c.dirs[strings.TrimSuffix(strings.TrimPrefix(cmd, "test -d '"), "'")] {
+	case strings.HasPrefix(cmd, "test -d "):
+		if c.dirs[strings.Trim(strings.TrimPrefix(cmd, "test -d "), "'")] {
 			return "", nil
 		}
 		return "", errors.New("no such folder")
@@ -217,4 +223,18 @@ func myVehicleTiles(c car) string {
 		tiles = append(tiles, featureNames[f])
 	}
 	return "My Vehicle > F20 Tools shows: " + strings.Join(tiles, ", ")
+}
+
+// addDemoCarPlay makes the simulated car look like one with wireless CarPlay, Wi-Fi and Bluetooth running.
+func addDemoCarPlay(c *simCar) {
+	c.outputs = map[string]string{
+		cmdFirmware:   "NBTevo_N18092L\n",
+		cmdCarPlayIni: "[General]\nEnabled=1\n[Audio]\nFormatSupport=Format:AAC;\n[Wireless]\nEnabled=1\n",
+		cmdProcesses: "     pid Arguments\n       1 procnto-instr\n  4100 /opt/conn/bin/carplay_server -c /var/opt/conn/carplay/carplay.ini\n" +
+			"  4101 /opt/conn/bin/iap2d\n  4200 io-bluetooth -d omap\n  4300 wpa_supplicant -i uap0\n  4301 io-pkt-v6-hc -d devnp-wifi.so\n",
+		cmdInterfaces: "lo0: flags=8049<UP,LOOPBACK,RUNNING,MULTICAST> mtu 33192\n\tinet 127.0.0.1 netmask 0xff000000\n" +
+			"en5: flags=8843<UP,BROADCAST,RUNNING,SIMPLEX,MULTICAST> mtu 1500\n\tinet 169.254.199.119 netmask 0xffff0000\n" +
+			"uap0: flags=8843<UP,BROADCAST,RUNNING,SIMPLEX,MULTICAST> mtu 1500\n\tinet 192.168.100.1 netmask 0xffffff00\n",
+		cmdFSC: "/var/opt/sys/fsc/demo_0x8F.fsc\n",
+	}
 }

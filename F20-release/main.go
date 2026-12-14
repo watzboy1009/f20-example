@@ -36,13 +36,14 @@ type request struct {
 }
 
 type answer struct {
-	Endpoints   []endpoint  `json:"endpoints,omitempty"`
-	Fingerprint string      `json:"fingerprint,omitempty"`
-	Report      *report     `json:"report,omitempty"`
-	Result      *result     `json:"result,omitempty"`
-	Scan        *scanResult `json:"scan,omitempty"`
-	Version     string      `json:"version,omitempty"`
-	Error       string      `json:"error,omitempty"`
+	Endpoints   []endpoint     `json:"endpoints,omitempty"`
+	Fingerprint string         `json:"fingerprint,omitempty"`
+	Report      *report        `json:"report,omitempty"`
+	Result      *result        `json:"result,omitempty"`
+	Scan        *scanResult    `json:"scan,omitempty"`
+	CarPlay     *carPlayReport `json:"carplay,omitempty"`
+	Version     string         `json:"version,omitempty"`
+	Error       string         `json:"error,omitempty"`
 }
 
 // sim is the simulated head unit used with --simulate (nil otherwise).
@@ -50,7 +51,7 @@ var sim *simCar
 
 func handle(in request, p payload, perr error) answer {
 	// The read-only picture finder (and finding / connecting to the car) work without an F20 Tools payload.
-	if perr != nil && in.Operation != "discover" && in.Operation != "connect" && in.Operation != "find-picture" {
+	if perr != nil && in.Operation != "discover" && in.Operation != "connect" && in.Operation != "find-picture" && in.Operation != "carplay-check" {
 		return answer{Error: perr.Error()}
 	}
 	if sim != nil {
@@ -92,6 +93,12 @@ func handle(in request, p payload, perr error) answer {
 			return answer{Error: err.Error()}
 		}
 		return answer{Scan: &r}
+	case "carplay-check": // read only
+		r, err := checkCarPlay(c, "")
+		if err != nil {
+			return answer{Error: err.Error()}
+		}
+		return answer{CarPlay: &r}
 	}
 	return answer{Error: "unknown operation"}
 }
@@ -127,6 +134,13 @@ func handleSim(in request, p payload) answer {
 		}
 		r.Message = "[SIMULATED CAR] " + r.Message
 		return answer{Scan: &r}
+	case "carplay-check":
+		r, err := checkCarPlay(sim, "SIMULATED-")
+		if err != nil {
+			return answer{Error: err.Error()}
+		}
+		r.Verdict = "[SIMULATED CAR] " + r.Verdict
+		return answer{CarPlay: &r}
 	}
 	return answer{Error: "unknown operation"}
 }
@@ -142,7 +156,8 @@ func main() {
 	if *simulate {
 		sim = newSimCar()
 		addDemoPictures(sim)
-		p, perr = demoPayload("1.0.1.2 (simulated)"), nil
+		addDemoCarPlay(sim)
+		p, perr = demoPayload("1.0.1.3 (simulated)"), nil
 		page = []byte(strings.Replace(string(page), "<!--SIMULATION-->", simBanner, 1))
 	}
 	ln, err := net.Listen("tcp4", "127.0.0.1:0")

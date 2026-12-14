@@ -51,6 +51,17 @@ path mentions the car, then saves a zip in your Downloads folder.</div>
 <button id="findpic" disabled>Run car picture finder</button>
 <div id="scan"></div>
 </div>
+<h2>5. CarPlay checker (read only)</h2>
+<div class="card">
+<div class="muted">Shows how CarPlay, Wi-Fi and Bluetooth are set up. It changes nothing on the car. It only runs
+<span class="mono">uname -a</span>, <span class="mono">cat /opt/sys/etc/nbt_version.txt</span>,
+<span class="mono">cat /var/opt/conn/carplay/carplay.ini</span>, two <span class="mono">test -d</span> for CarPlay add-ons,
+<span class="mono">pidin -f a</span>, <span class="mono">ifconfig -a</span> and a <span class="mono">find</span> for FSC file names
+(their contents are not read), then saves a text report in your Downloads folder.</div>
+<label><input type="checkbox" id="cpopt"> CarPlay checker <span class="muted">(read only: check CarPlay, Wi-Fi, Bluetooth)</span></label>
+<button id="cpcheck" disabled>Run CarPlay checker</button>
+<div id="cpout"></div>
+</div>
 <button id="quit" style="background:#3a4c66">Close installer</button>
 
 <script>
@@ -65,9 +76,9 @@ async function call(op,extra){
   return op==='quit'?{}:r.json();
 }
 function esc(s){return String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))}
-function update(){const fp=$('fpok').checked,n=chosen().length;$('nofeat').hidden=n>0;$('check').disabled=!fp;$('findpic').disabled=!(fp&&$('picopt').checked);
+function update(){const fp=$('fpok').checked,n=chosen().length;$('nofeat').hidden=n>0;$('check').disabled=!fp;$('findpic').disabled=!(fp&&$('picopt').checked);$('cpcheck').disabled=!(fp&&$('cpopt').checked);
   $('install').disabled=!(fp&&ready&&n&&$('parked').checked);$('uninstall').disabled=!(fp&&$('parked').checked)}
-['fpok','parked','picopt'].forEach(id=>$(id).onchange=update);
+['fpok','parked','picopt','cpopt'].forEach(id=>$(id).onchange=update);
 document.querySelectorAll('.feat').forEach(b=>b.onchange=update);
 function showInstalled(r){const have=r.installed_features||[];
   document.querySelectorAll('.st').forEach(s=>{s.textContent=have.includes(s.dataset.f)?'· on the car':'';s.className='st ok'});
@@ -88,5 +99,14 @@ async function change(op){$('result').innerHTML='Working...';const a=await call(
 $('install').onclick=async()=>{await change('install');$('check').click()};$('uninstall').onclick=async()=>{await change('uninstall');$('check').click()};
 $('findpic').onclick=async()=>{$('scan').innerHTML='Scanning (read only)... this can take a minute.';const a=await call('find-picture');
   $('scan').innerHTML=a.error?'<p class="bad">'+esc(a.error)+'</p>':'<p class="ok">'+esc(a.scan.message)+'</p>';};
+const yes=b=>b?'<span class="ok">yes</span>':'<span class="bad">no</span>',lst=a=>a&&a.length?a.map(esc).join('<br>'):'<span class="muted">none</span>';
+$('cpcheck').onclick=async()=>{$('cpout').innerHTML='Checking (read only)...';const a=await call('carplay-check');
+  if(a.error){$('cpout').innerHTML='<p class="bad">'+esc(a.error)+'</p>';return}const r=a.carplay;
+  $('cpout').innerHTML='<p><b>'+esc(r.verdict)+'</b></p><table style="border-collapse:collapse;width:100%">'+
+   [['Firmware',esc(r.firmware||'?')],['CarPlay settings file',yes(r.carplay_config)+(r.config_sections&&r.config_sections.length?' · sections: '+r.config_sections.map(esc).join(', '):'')],
+    ['CarPlay processes',lst(r.carplay_processes)],['Wi-Fi',lst(r.wifi_processes)],['Bluetooth',lst(r.bluetooth_processes)],
+    ['Network interfaces',lst(r.interfaces)],['FSC files (names only)',lst(r.fsc_files)],['CarPlay Advanced installed',yes(r.carplay_advanced)],['Wired CarPlay (iDriveDeck)',yes(r.wired_carplay)]]
+   .map(x=>'<tr><td style="vertical-align:top;padding:4px 10px 4px 0;color:#b9c6d8;white-space:nowrap">'+x[0]+'</td><td style="padding:4px 0" class="mono">'+x[1]+'</td></tr>').join('')+
+   '</table><p class="muted">Report saved: '+esc(r.saved)+'</p>';};
 $('quit').onclick=async()=>{await call('quit');document.body.innerHTML='<p>Installer closed.</p>'};
 </script></body></html>

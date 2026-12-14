@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.0.1.3 (2026-12-14, chưa thử trên xe)
+- Bộ cài: **CarPlay checker** (chỉ đọc, ô tick riêng ở bước 5): phiên bản firmware, file cài đặt CarPlay (`/var/opt/conn/carplay/carplay.ini`), tiến trình CarPlay / Wi-Fi / Bluetooth đang chạy, tên các giao diện mạng, tên file FSC (không đọc nội dung), CarPlay Advanced / Wired CarPlay có cài không. Lưu báo cáo .txt trong Downloads. Không ghi gì lên xe. Bộ cài: 28 test.
+
 ## v1.0.1.2 (2026-12-14, chưa thử trên xe)
 - Bộ cài: **Car picture finder** (chỉ đọc, có ô tick riêng): quét thư mục giao diện BMW trên xe, lưu danh sách file và các ảnh có tên liên quan tới xe vào zip trong Downloads, để tìm file hình xe của My Vehicle (bước 1 của `source/docs/Car picture plan.md`). Không ghi gì lên xe. 24 test bộ cài.
 
