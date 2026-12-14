@@ -45,7 +45,7 @@ Chỉ 2 file: `DeckAppearance.xml` và `DeckAppearance_ALL_Images.zip`. Không �
 2. ✓ Test: `F20-release/hello_test.go` (danh sách: `source/native/tests/HELLO-IDRIVEDECK-TEST-CASES.md`).
 3. ✓ Simulate: `--simulate` có iDrive Appearance (file gói iDriveDeck 0.7.20 trong `F20-release/simhost/`);
    `make_hello_host.py --preview` vẽ trang 100 và trang Hello từ file đã ghép.
-4. ✓ Run: `test-reports/sim-hello-idrivedeck-*.png`.
+4. ✓ Run: ảnh mô phỏng v1.0.1.4 đã xóa khỏi repo (giao diện Install/Remove đã thay bằng Apply).
 5. ✓ Tobi duyệt kết quả, đóng gói 1.0.1.4.
 6. ○ Thử trên xe (chỉ khi Tobi đồng ý, xe đỗ, P): Check → Install → giữ núm volume → My Vehicle > iDrive Appearance >
    Hello BMW → Close → Back → Remove → khởi động lại → menu như cũ.

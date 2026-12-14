@@ -12,7 +12,7 @@ Từ v1.0.1.5, Restart iDrive và Hello BMW không còn trong plugin F20 Tools: 
 2. Ảnh mô phỏng màn hình (trang 100, trang Hello BMW, trang "Restart iDrive?"):
    ```
    cd F20-release && F20_DEMO_OUT=/tmp/demo go test -run TestWriteAddonsDemo .
-   cd .. && python3 source/tools/make_hello_host.py --preview /tmp/demo/DeckAppearance.xml /tmp/demo/DeckAppearance_ALL_Images.zip test-reports/sim-addons-page.png
+   cd .. && python3 source/tools/make_hello_host.py --preview /tmp/demo/DeckAppearance.xml /tmp/demo/DeckAppearance_ALL_Images.zip /tmp/demo/preview.png
    ```
 
 ## Plugin F20 Tools (effects, Car picture)
