@@ -1,5 +1,14 @@
 # Changelog
 
+## v1.0.1.5 (2026-12-14, chưa thử trên xe)
+- **iDriveDeck add-ons** (bộ cài bước 2, không cần QNX): tick **Hello BMW** và/hoặc **Restart iDrive asks first**, bấm Apply. Restart: nút Restart iDrive sẵn có của iDrive Appearance giờ mở trang "Restart iDrive?" (Cancel / Restart now); chỉ Restart now gửi lệnh khởi động lại (raAction 47 của iDriveDeck). Apply luôn dựng từ file gốc; bỏ hết tick = trả gốc. Backup `F20-addons-<giờ>`; nhận cả backup `F20-hello-` của v1.0.1.4. Kế hoạch: `source/docs/iDriveDeck add-ons plan.md`.
+- **Bỏ Restart iDrive và Hello BMW khỏi plugin F20 Tools** (tile, trang 102, action 32/41/43, model 54, worker `f20-restart-qnx`, 24 test restart, layout L5–L11, simulator restart). Trang F20 Tools còn: nền, version, ô Car picture (placeholder), effects (tắt). Mã cũ: tag v1.0.1.3.
+- Bộ cài không còn bước kiểm tra / cài / gỡ plugin F20 Tools (payload, variants, `features.json`, `stage-payload.py`). Bước mới: 1 Kết nối, 2 iDriveDeck add-ons, 3 Car picture finder, 4 CarPlay checker. 29 test bộ cài (19 test add-on).
+
+## v1.0.1.4 (2026-12-14, chưa thử trên xe)
+- **Hello BMW chạy nhờ iDriveDeck, không cần QNX**: bộ cài bước 6 thêm nút Hello BMW vào My Vehicle > iDrive Appearance (app iDriveDeck đã có trên xe). Chỉ đổi `DeckAppearance.xml` và `DeckAppearance_ALL_Images.zip`; ID đổi sang 141/143/140 để không trùng app chủ. Backup 2 file gốc trên máy tính và trên xe; Remove trả đúng từng byte. Kế hoạch: `source/docs/Hello BMW via iDriveDeck plan.md`.
+- Bộ cài: 15 test mới (43 test), `--simulate` có iDrive Appearance; `make_hello_host.py` vẽ ảnh 700 px và ảnh mô phỏng trang.
+
 ## v1.0.1.3 (2026-12-14, chưa thử trên xe)
 - Bộ cài: **CarPlay checker** (chỉ đọc, ô tick riêng ở bước 5): phiên bản firmware, file cài đặt CarPlay (`/var/opt/conn/carplay/carplay.ini`), tiến trình CarPlay / Wi-Fi / Bluetooth đang chạy, tên các giao diện mạng, tên file FSC (không đọc nội dung), CarPlay Advanced / Wired CarPlay có cài không. Lưu báo cáo .txt trong Downloads. Không ghi gì lên xe. Bộ cài: 28 test.
 

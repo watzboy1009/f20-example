@@ -1,39 +1,20 @@
-# Simulator: Restart iDrive + Hello BMW trên máy tính
+# Simulator
 
-Chạy **mã plugin thật** (`src/plugins/f20_tools.cpp`) với iDrive giả và đồng hồ ảo. Không kết nối xe,
-không khởi động lại gì thật. Ô "Restart iDrive" được vẽ bằng chữ trong cửa sổ dòng lệnh.
+Từ v1.0.1.5, Restart iDrive và Hello BMW không còn trong plugin F20 Tools: chúng là add-on trong app
+**iDrive Appearance** của iDriveDeck (bộ cài thêm vào, không cần QNX). Simulator Restart cũ (`restart_sim.cpp`)
+đã bỏ cùng tính năng; bản cũ còn trong git tag v1.0.1.3.
 
-## Chạy trên Windows (qua WSL)
+## Thử add-on trên máy tính (không cần xe)
 
-1. Lần đầu: mở PowerShell, chạy `wsl --install`, khởi động lại máy, mở **Ubuntu** từ menu Start, đặt tên và mật khẩu.
-2. Trong Ubuntu:
+1. Bộ cài, xe giả trong bộ nhớ: trong zip Windows bấm `Try-without-car.bat`
+   (hoặc `cd F20-release && go run . --simulate`). Bước 2 "iDriveDeck add-ons": Check, tick, Apply.
+   Mỗi lần Apply, dòng `SIMULATED CAR` cho biết menu iDrive Appearance hiện nút gì.
+2. Ảnh mô phỏng màn hình (trang 100, trang Hello BMW, trang "Restart iDrive?"):
    ```
-   sudo apt update && sudo apt install -y g++ make python3
-   cd /mnt/c/Users/User/Downloads/F20Tools-main/source/native
-   make -f host-test.mk sim
-   ./build/restart-sim            # tự bấm thử
-   ./build/restart-sim --demo     # xem kịch bản mẫu chạy tự động
+   cd F20-release && F20_DEMO_OUT=/tmp/demo go test -run TestWriteAddonsDemo .
+   cd .. && python3 source/tools/make_hello_host.py --preview /tmp/demo/DeckAppearance.xml /tmp/demo/DeckAppearance_ALL_Images.zip test-reports/sim-addons-page.png
    ```
 
-## Lệnh
+## Plugin F20 Tools (effects, Car picture)
 
-| Gõ | Việc |
-| --- | --- |
-| `p` hoặc Enter | Bấm Restart iDrive |
-| `w 3` | Chờ 3 giây (giờ ảo, chạy ngay) |
-| `o` / `l` | Mở / rời trang F20 Tools |
-| `h` | Bấm ô Hello BMW (mở trang toàn màn hình) |
-| `c` | Bấm Close (quay lại F20 Tools) |
-| `f` | Bật/tắt giả lập "chương trình khởi động lại không chạy được" |
-| `e` | Giả lập chương trình chạy xong mà iDrive không khởi động lại |
-| `q` | Thoát |
-
-Khi khởi động lại thành công, sau 1,5 giây ảo màn hình "tắt", iDrive "khởi động lại" và số lần khởi động tăng lên.
-
-## Thử nhanh các tình huống
-- Bình thường: `p`, `w 1`, `p`, `w 2`
-- Để quá hạn: `p`, `w 6`, `p` (chỉ hỏi lại)
-- Rời trang khi đang hỏi: `p`, `l`
-- Lỗi thiếu file: `f`, `p`, `p`
-- Hello BMW: `o`, `h`, `c`
-- Mở Hello khi Restart đang hỏi: `p`, `h`, `c` (câu hỏi bị huỷ)
+`make -f host-test.mk test` trong `source/native` chạy mã plugin thật với iDrive giả.

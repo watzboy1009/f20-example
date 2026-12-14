@@ -1,7 +1,9 @@
 #!/bin/sh
 # Build F20 Tools for the head unit and stage the plugin folder in out/F20Tools.
-#   sh native/build.sh              v0.1: Restart iDrive only
+#   sh native/build.sh              the page with the Car picture placeholder only
 #   sh native/build.sh --effects    adds Snow / Rain / Meteor shower
+# v1.0.1.5: Restart iDrive and Hello BMW are iDriveDeck add-ons now (F20-release/addons.go, no QNX build),
+# and the installer no longer installs this plugin. Old build (f20-restart-qnx, variants): git tag v1.0.1.3.
 # Needs a legitimately licensed QNX SDP 6.5 (Linux x86 host) with ARM GCC 4.4.2, and the car's own
 # libAppFramework.A.so + libCoreFramework.A.so in native/frameworks (never commit or share them).
 # Installs nothing. Mirrors iDriveDeck source/native/build.sh (MIT).
@@ -23,7 +25,6 @@ mkdir -p out
 flags=""
 [ $effects = 1 ] && flags="-DF20_WITH_EFFECTS"
 
-c -O2 src/workers/f20_restart.c -o out/f20-restart-qnx
 [ $effects = 1 ] && c -O2 src/effects/snow.c -lm -lsocket -o out/f20-effects-qnx
 cxx $flags -Isdk -Isrc/common -O2 -fno-exceptions -fPIC -shared src/plugins/f20_tools.cpp \
     "$frameworks/libAppFramework.A.so" "$frameworks/libCoreFramework.A.so" \
@@ -34,16 +35,12 @@ if arm-unknown-nto-qnx6.5.0eabi-nm -D -u out/libF20Tools.so | grep -Eq '__(u)?(d
     echo "libF20Tools.so imports a division helper the head unit lacks" >&2; exit 1
 fi
 
-# v1.0.1: one page per choice of features (Restart iDrive / Hello BMW) for the installer's tick boxes.
-rm -rf out/variants
-if [ $effects = 1 ]; then (cd .. && python3 tools/make_f20tools.py --with-effects); else (cd .. && python3 tools/make_f20tools.py --variants native/out/variants); fi
+if [ $effects = 1 ]; then (cd .. && python3 tools/make_f20tools.py --with-effects); else (cd .. && python3 tools/make_f20tools.py); fi
 rm -rf out/F20Tools && mkdir -p out/F20Tools
 cp out/libF20Tools.so out/F20Tools/F20Tools
-cp out/f20-restart-qnx out/F20Tools/
 [ $effects = 1 ] && cp out/f20-effects-qnx out/F20Tools/
-cp manifests/F20Tools.manifest out/F20Tools/
-[ $effects = 1 ] && cp manifests/F20Tools.xml manifests/F20Tools_ALL_Images.zip out/F20Tools/
-chmod 755 out/F20Tools/F20Tools out/F20Tools/f20-*
-if [ $effects = 1 ]; then (cd out && sha256sum F20Tools/* > F20Tools.sha256)
-else (cd out && sha256sum F20Tools/* variants/*/* > F20Tools.sha256); fi
-echo "Staged out/F20Tools, out/variants and out/F20Tools.sha256. Nothing was installed."
+cp manifests/F20Tools.manifest manifests/F20Tools.xml manifests/F20Tools_ALL_Images.zip out/F20Tools/
+chmod 755 out/F20Tools/F20Tools
+[ $effects = 1 ] && chmod 755 out/F20Tools/f20-effects-qnx
+(cd out && sha256sum F20Tools/* > F20Tools.sha256)
+echo "Staged out/F20Tools and out/F20Tools.sha256. Nothing was installed."

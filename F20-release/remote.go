@@ -2,7 +2,7 @@ package main
 
 // The installer talks to the head unit only through this small set of file operations.
 // sshCar implements them with plain QNX shell commands over one SSH connection; tests use an
-// in-memory car (install_test.go). Every path is checked against safePath before it reaches a shell.
+// in-memory car (simcar.go). Every path is checked against safePath before it reaches a shell.
 
 import (
 	"bytes"

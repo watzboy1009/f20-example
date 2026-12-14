@@ -9,14 +9,8 @@ source/native/runtime/
 *.exe
 *.dll
 
-# Installer build outputs (payload is staged at build time)
 F20-release/dist/
 F20-release/out/
-F20-release/payload/*
-!F20-release/payload/PLACEHOLDER.txt
-
-# Old notes replaced by "Restart iDrive plan.md"
-source/docs/STEPS.md
 
 # Secrets and local settings
 .env
@@ -40,3 +34,6 @@ F20Tools-car-picture-scan-*.zip
 
 # Real CarPlay check reports from the car: never commit
 **/F20Tools-carplay-check-*
+
+# Backups of iDrive Appearance files taken by the installer (iDriveDeck add-ons)
+**/F20Tools-backups/

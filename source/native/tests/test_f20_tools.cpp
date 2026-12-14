@@ -46,13 +46,12 @@ int main() {
     const bmw::Bundle& b = *reinterpret_cast<const bmw::Bundle*>(storage);
     F20Tools* app = new F20Tools(d, bmw::BasicString<char>("F20Tools"), 1u, 0u, version, b, b);
     app->onInit();
-    check(text(54) == "asks first", "restart tile says it asks first");
     check(alive() == 0, "nothing running at start");
+    check(text(53) == "Coming later", "car picture tile says it is coming later");
+    check(text(54) == "", "v1.0.1.5: no Restart status (Restart moved to iDrive Appearance)");
 
 #ifdef F20_WITH_EFFECTS
     check(text(50) == "Off" && text(51) == "Off" && text(52) == "Off", "all effects off at start");
-    check(text(54) == "asks first", "restart tile says it asks first");
-    check(alive() == 0, "nothing running at start");
 
     press(21);
     check(text(50) == "On" && image(60) == 59111u, "Snow shows On");
@@ -85,19 +84,11 @@ int main() {
 #endif
     size_t before = f20_fake_procs.size();
     press(32);
-    check(f20_fake_procs.size() == before && text(54) == "Press again to restart", "first restart press only asks");
-    deliver(app);  // the 5 s window ends
-    check(text(54) == "asks first", "confirmation expires");
-    press(32);
-    deliver(app, kDisarm);  // window still open
-    press(32);
-    check(f20_fake_procs.size() == before + 1 && running() == F20_PLUGIN_DIR "/f20-restart-qnx", "second press within the window restarts");
-    check(text(54) == "Restarting iDrive...", "restart status shown");
-
-#ifdef F20_WITH_EFFECTS
+    check(f20_fake_procs.size() == before && text(54) == "", "v1.0.1.5: the old Restart action 32 is not handled, nothing starts");
     press(31);
     check(text(53) == "Coming in a later version", "car picture is a placeholder");
 
+#ifdef F20_WITH_EFFECTS
     for (size_t i = 0; i < f20_fake_procs.size(); ++i) f20_fake_procs[i].alive = false;
     press(21);
     app->onFinalize();

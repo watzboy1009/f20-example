@@ -4,16 +4,16 @@
 //                    One effect at a time: choosing one switches the others off; choosing the active one
 //                    turns it off. The effect keeps running after leaving the page, until turned off or
 //                    iDrive restarts. Drawn by src/effects/snow.c (f20-effects-qnx) on its own surface.
-//   CAR              Restart iDrive: asks first (press twice within 5 s), then runs f20-restart-qnx.
-//                    Leaving the page (or iDrive closing the plugin) cancels a pending confirmation.
-//                    Car picture: not built yet (it rewrites system files, so it gets its own safety work).
+//   Car picture      placeholder only: not built yet (it rewrites system files, so it gets its own safety work).
 //
-// Build stages: v0.1 has only Restart iDrive. Build with -DF20_WITH_EFFECTS (and generate the page with
-// --with-effects) to add the screen-effect tiles once Restart has been proven on the car.
+// v1.0.1.5: Restart iDrive and Hello BMW moved out of this plugin. They are now add-ons inside iDriveDeck's
+// "iDrive Appearance" app, put there by the installer (F20-release/addons.go), with no QNX build needed.
+// The old Restart code (f20-restart-qnx, 2-press confirm) is kept in git at tag v1.0.1.3.
+// The effects are built only with -DF20_WITH_EFFECTS (and the page with --with-effects).
 //
 // IDs match manifests/F20Tools.xml (tools/make_f20tools.py):
-//   actions 21 snow, 22 rain, 23 meteor, 31 car picture, 32 restart
-//   text models 50..54 tile status (snow, rain, meteor, picture, restart), 55 footer note
+//   actions 21 snow, 22 rain, 23 meteor, 31 car picture
+//   text models 50..53 tile status (snow, rain, meteor, picture), 55 footer note
 //   image models 60..62 tile art (off / on) for the three effects
 //
 // No integer division in this file: GCC 4.4.2 turns it into helpers the head unit's libc lacks.
@@ -27,23 +27,19 @@
 
 namespace {
 const char kEffects[] = F20_PLUGIN_DIR "/f20-effects-qnx";
-const char kRestart[] = F20_PLUGIN_DIR "/f20-restart-qnx";
 const char kLog[] = "/dev/shmem/f20-tools.log";
 const char* const kModeArg[] = {"snow", "rain", "meteor"};
 
 enum Effect { kSnow = 0, kRain = 1, kMeteor = 2, kEffectCount = 3, kNone = -1 };
 const unsigned kActionEffect[kEffectCount] = {21u, 22u, 23u};
-const unsigned kActionPicture = 31u, kActionRestart = 32u;
-const unsigned kState = 100u, kVisibilityEvent = 11u;  // the F20 Tools page; event 11 = shown / hidden
-const unsigned kModelStatus = 50u;           // + effect index; 53 picture, 54 restart
-const unsigned kModelPicture = 53u, kModelRestart = 54u, kModelNote = 55u;
+const unsigned kActionPicture = 31u;
+const unsigned kModelStatus = 50u;           // + effect index; 53 picture
+const unsigned kModelPicture = 53u, kModelNote = 55u;
 const unsigned kModelArt = 60u;              // + effect index
 const unsigned kArtOff = 59110u, kArtOn = 59111u;
 
 const unsigned kTimerMessage = 0x40000003u;
-const unsigned kTick = 0x46325454u;          // "F2TT" worker watch, every 100 ms while a helper runs
-const unsigned kDisarm = 0x46325444u;        // "F2TD" restart confirmation window ended
-const unsigned kConfirmMs = 5000u;
+const unsigned kTick = 0x46325454u;          // "F2TT" worker watch, every 100 ms while an effect runs
 }
 
 class F20Tools : public bmw::PluginApp {
@@ -51,9 +47,6 @@ class F20Tools : public bmw::PluginApp {
     int running_;      // effect the worker was started with
     int wanted_;       // effect the owner chose last (kNone = off); what the tiles show
     bool stopping_;
-    pid_t restartPid_;
-    bool restartArmed_;
-    unsigned armGeneration_;
     bool tickPending_;
 
     void text(unsigned model, const char* value) { updateModel(model, bmw::BasicString<char>(value)); }
@@ -122,42 +115,11 @@ class F20Tools : public bmw::PluginApp {
         return true;
     }
 
-    void disarm() {
-        if (!restartArmed_) return;
-        restartArmed_ = false;
-        ++armGeneration_;               // the pending 5 s timer now does nothing
-        text(kModelRestart, "asks first");
-    }
-
-    bool visibility(const bmw::Parcel& event) {
-        bool shown;
-        if (event.readBool(shown) && !shown) disarm();
-        return true;
-    }
-
-    bool restart(const bmw::Parcel&) {
-        if (restartPid_ > 0) return true;
-        if (!restartArmed_) {
-            restartArmed_ = true;
-            ++armGeneration_;
-            text(kModelRestart, "Press again to restart");
-            postKey(kDisarm, armGeneration_, kConfirmMs);
-            return true;
-        }
-        restartArmed_ = false;
-        ++armGeneration_;
-        const char* args[] = {kRestart, 0};
-        restartPid_ = f20_spawn(args, kLog);
-        text(kModelRestart, restartPid_ > 0 ? "Restarting iDrive..." : "Could not start the restart");
-        if (restartPid_ > 0) schedule();
-        return true;
-    }
-
 public:
     F20Tools(bmw::IDispatcher& d, bmw::BasicString<char> name, unsigned major, unsigned minor,
              bmw::RHMIInterfaceVersion version, const bmw::Bundle& cfg, const bmw::Bundle& res)
         : PluginApp(d, name, major, minor, version, cfg, res), effectPid_(-1), running_(kNone), wanted_(kNone),
-          stopping_(false), restartPid_(-1), restartArmed_(false), armGeneration_(0), tickPending_(false) {}
+          stopping_(false), tickPending_(false) {}
 
     virtual ~F20Tools() { f20_stop(effectPid_); }
 
@@ -169,30 +131,21 @@ public:
         a.m_exec = &Action::execImpl<F20Tools, &F20Tools::snow>;    addHandler(kActionEffect[kSnow], a);
         a.m_exec = &Action::execImpl<F20Tools, &F20Tools::rain>;    addHandler(kActionEffect[kRain], a);
         a.m_exec = &Action::execImpl<F20Tools, &F20Tools::meteor>;  addHandler(kActionEffect[kMeteor], a);
-        a.m_exec = &Action::execImpl<F20Tools, &F20Tools::picture>; addHandler(kActionPicture, a);
-        text(kModelPicture, "Install from USB / restore");
         text(kModelNote, "One effect at a time: choosing one switches the other off.");
 #endif
-        a.m_exec = &Action::execImpl<F20Tools, &F20Tools::restart>; addHandler(kActionRestart, a);
-        a.m_exec = &Action::execImpl<F20Tools, &F20Tools::visibility>; addHandler(kState, kVisibilityEvent, a);
+        a.m_exec = &Action::execImpl<F20Tools, &F20Tools::picture>; addHandler(kActionPicture, a);
+        text(kModelPicture, "Coming later");
         showEffects();
-        text(kModelRestart, "asks first");
         return true;
     }
 
     virtual bool onFinalize() {
-        disarm();
         wanted_ = kNone;
         stopEffect();
         return true;
     }
 
     virtual bool invokeDataUpdate(unsigned key, const bmw::Parcel& data) {
-        if (key == kDisarm) {
-            unsigned generation;
-            if (data.readUInt32(generation) && generation == armGeneration_) disarm();
-            return true;
-        }
         if (key != kTick) return PluginApp::invokeDataUpdate(key, data);
         tickPending_ = false;
         if (effectPid_ > 0 && f20_reap(effectPid_)) {
@@ -209,11 +162,7 @@ public:
                 showEffects();
             }
         }
-        if (restartPid_ > 0 && f20_reap(restartPid_)) {
-            restartPid_ = -1;
-            text(kModelRestart, "iDrive did not restart");
-        }
-        if (effectPid_ > 0 || restartPid_ > 0) schedule();
+        if (effectPid_ > 0) schedule();
         return true;
     }
 };

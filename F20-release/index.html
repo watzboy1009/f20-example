@@ -24,24 +24,24 @@ button.danger{background:#b3402e}.mono{font-family:ui-monospace,monospace;word-b
 <label><input type="checkbox" id="fpok"> I checked it: this is my car</label></div>
 </div>
 
-<h2>2. Check (read only)</h2>
-<div class="card"><button id="check" disabled>Check compatibility</button><div id="report"></div></div>
-
-<h2>3. Choose what to install, or uninstall</h2>
+<h2>2. iDriveDeck add-ons (no QNX build needed)</h2>
 <div class="card">
-<div class="muted">Only ticked features are installed. To remove one feature, untick it and press Install selected again.</div>
-<div id="feats">
-<label><input type="checkbox" class="feat" value="restart" checked> Restart iDrive <span class="muted">(restarts iDrive; needs two presses)</span> <span class="st" data-f="restart"></span></label>
-<label><input type="checkbox" class="feat" value="hello" checked> Hello BMW <span class="muted">(full-screen "Hello BMW" page)</span> <span class="st" data-f="hello"></span></label>
+<div class="muted">Adds to iDriveDeck's <b>iDrive Appearance</b> menu (My Vehicle). Needs iDriveDeck with iDrive Appearance on the car.
+Only two files of that app change: <span class="mono">DeckAppearance.xml</span> and, for Hello BMW,
+<span class="mono">DeckAppearance_ALL_Images.zip</span>. Apply always starts from the original files and adds what is ticked.
+Untick everything and Apply to put the original back. The originals are saved first on this computer
+(Downloads/F20Tools-backups) and on the car (PluginBackups/F20-addons-&lt;time&gt;). Reinstalling iDriveDeck removes the add-ons.</div>
+<div id="addons">
+<label><input type="checkbox" class="addon" value="hello" disabled> Hello BMW <span class="muted">(a "Hello BMW" button next to Restart iDrive opens a full page with Close)</span> <span class="st" data-f="hello"></span></label>
+<label><input type="checkbox" class="addon" value="restart" disabled> Restart iDrive asks first <span class="muted">(iDrive Appearance's Restart iDrive button opens "Restart iDrive?" with Cancel / Restart now)</span> <span class="st" data-f="restart"></span></label>
 </div>
-<div id="nofeat" class="bad" hidden>Nothing ticked. To remove everything, use Uninstall all.</div>
+<button id="adcheck" disabled>Check (read only)</button>
 <hr style="border:0;border-top:1px solid #2b3a50">
-<label><input type="checkbox" id="parked"> The car is parked and I agree to change the head unit</label>
-<button id="install" disabled>Install selected</button>
-<button id="uninstall" class="danger" disabled>Uninstall all of F20 Tools</button>
-<div id="result"></div>
+<label><input type="checkbox" id="parked"> The car is parked and I agree to change iDrive Appearance</label>
+<button id="adapply" disabled>Apply</button>
+<div id="adout"></div>
 </div>
-<h2>4. Car picture finder (read only)</h2>
+<h2>3. Car picture finder (read only)</h2>
 <div class="card">
 <div class="muted">Looks for the file that holds the car picture in My Vehicle. It changes nothing on the car.
 It only runs <span class="mono">uname -a</span>, <span class="mono">cat /opt/sys/etc/nbt_version.txt</span>,
@@ -51,7 +51,7 @@ path mentions the car, then saves a zip in your Downloads folder.</div>
 <button id="findpic" disabled>Run car picture finder</button>
 <div id="scan"></div>
 </div>
-<h2>5. CarPlay checker (read only)</h2>
+<h2>4. CarPlay checker (read only)</h2>
 <div class="card">
 <div class="muted">Shows how CarPlay, Wi-Fi and Bluetooth are set up. It changes nothing on the car. It only runs
 <span class="mono">uname -a</span>, <span class="mono">cat /opt/sys/etc/nbt_version.txt</span>,
@@ -66,9 +66,9 @@ path mentions the car, then saves a zip in your Downloads folder.</div>
 
 <script>
 const $=id=>document.getElementById(id);
-let ready=false;
-const NAMES={restart:'Restart iDrive',hello:'Hello BMW'};
-const chosen=()=>[...document.querySelectorAll('.feat')].filter(b=>b.checked).map(b=>b.value);
+let adReady=false,adChecked=false;
+const NAMES={hello:'Hello BMW',restart:'Restart iDrive (asks first)'};
+const ticked=()=>[...document.querySelectorAll('.addon')].filter(b=>b.checked).map(b=>b.value);
 async function call(op,extra){
   const body=Object.assign({operation:op,head:$('head').value.trim(),local:$('local').value.trim(),
     password:$('pw').value,fingerprint:$('fpok').checked?$('fp').textContent:''},extra||{});
@@ -76,27 +76,13 @@ async function call(op,extra){
   return op==='quit'?{}:r.json();
 }
 function esc(s){return String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))}
-function update(){const fp=$('fpok').checked,n=chosen().length;$('nofeat').hidden=n>0;$('check').disabled=!fp;$('findpic').disabled=!(fp&&$('picopt').checked);$('cpcheck').disabled=!(fp&&$('cpopt').checked);
-  $('install').disabled=!(fp&&ready&&n&&$('parked').checked);$('uninstall').disabled=!(fp&&$('parked').checked)}
+function update(){const fp=$('fpok').checked;$('adcheck').disabled=!fp;$('findpic').disabled=!(fp&&$('picopt').checked);$('cpcheck').disabled=!(fp&&$('cpopt').checked);
+  $('adapply').disabled=!(fp&&adChecked&&adReady&&$('parked').checked)}
 ['fpok','parked','picopt','cpopt'].forEach(id=>$(id).onchange=update);
-document.querySelectorAll('.feat').forEach(b=>b.onchange=update);
-function showInstalled(r){const have=r.installed_features||[];
-  document.querySelectorAll('.st').forEach(s=>{s.textContent=have.includes(s.dataset.f)?'· on the car':'';s.className='st ok'});
-  if(have.length)document.querySelectorAll('.feat').forEach(b=>b.checked=have.includes(b.value));}
 $('find').onclick=async()=>{const a=await call('discover');if(a.error){alert(a.error);return}
   const e=a.endpoints[0];$('head').value=e.head;$('local').value=e.local;};
 $('connect').onclick=async()=>{$('fpok').checked=false;update();const a=await call('connect',{fingerprint:''});
   if(a.error){alert(a.error);return}$('fp').textContent=a.fingerprint;$('fpbox').hidden=false;};
-$('check').onclick=async()=>{$('report').innerHTML='Checking...';const a=await call('check');
-  if(a.error){$('report').innerHTML='<p class="bad">'+esc(a.error)+'</p>';return}
-  const r=a.report;ready=r.ready;showInstalled(r);
-  const inst=r.installed?(r.installed_features&&r.installed_features.length?'On the car: F20 Tools '+esc(r.installed_version)+' with '+r.installed_features.map(f=>esc(NAMES[f]||f)).join(' + '):'On the car: an older F20 Tools'):'On the car: F20 Tools is not installed';
-  $('report').innerHTML='<p>Firmware: '+esc(r.firmware||'?')+' · Screen: '+esc(r.screen||'?')+' · Installer: F20 Tools '+esc(a.version)+'</p><p>'+inst+'</p>'+
-   (r.ready?'<p class="ok">Ready to install.</p>':'<p class="bad">Cannot install yet:</p><ul>'+r.problems.map(p=>'<li>'+esc(p)+'</li>').join('')+'</ul>')+
-   (r.notes&&r.notes.length?'<ul class="muted">'+r.notes.map(p=>'<li>'+esc(p)+'</li>').join('')+'</ul>':'');update();};
-async function change(op){$('result').innerHTML='Working...';const a=await call(op,op==='install'?{features:chosen()}:{});
-  const r=a.result||{message:a.error};$('result').innerHTML='<p class="'+(r.ok?'ok':'bad')+'">'+esc(r.message)+'</p>';}
-$('install').onclick=async()=>{await change('install');$('check').click()};$('uninstall').onclick=async()=>{await change('uninstall');$('check').click()};
 $('findpic').onclick=async()=>{$('scan').innerHTML='Scanning (read only)... this can take a minute.';const a=await call('find-picture');
   $('scan').innerHTML=a.error?'<p class="bad">'+esc(a.error)+'</p>':'<p class="ok">'+esc(a.scan.message)+'</p>';};
 const yes=b=>b?'<span class="ok">yes</span>':'<span class="bad">no</span>',lst=a=>a&&a.length?a.map(esc).join('<br>'):'<span class="muted">none</span>';
@@ -108,5 +94,20 @@ $('cpcheck').onclick=async()=>{$('cpout').innerHTML='Checking (read only)...';co
     ['Network interfaces',lst(r.interfaces)],['FSC files (names only)',lst(r.fsc_files)],['CarPlay Advanced installed',yes(r.carplay_advanced)],['Wired CarPlay (iDriveDeck)',yes(r.wired_carplay)]]
    .map(x=>'<tr><td style="vertical-align:top;padding:4px 10px 4px 0;color:#b9c6d8;white-space:nowrap">'+x[0]+'</td><td style="padding:4px 0" class="mono">'+x[1]+'</td></tr>').join('')+
    '</table><p class="muted">Report saved: '+esc(r.saved)+'</p>';};
+const ul=(a,c)=>a&&a.length?'<ul class="'+c+'">'+a.map(p=>'<li>'+esc(p)+'</li>').join('')+'</ul>':'';
+async function adCheck(keep){const a=await call('addons-check');
+  if(a.error){$('adout').innerHTML=(keep||'')+'<p class="bad">'+esc(a.error)+'</p>';return}const r=a.addons;adReady=r.ready;adChecked=true;
+  document.querySelectorAll('.addon').forEach(b=>{const bl=r.blocked[b.value];b.checked=r.installed.includes(b.value);b.disabled=!r.ready||!!(bl&&bl.length)});
+  document.querySelectorAll('.st').forEach(s=>{const on=r.installed.includes(s.dataset.f);s.textContent=on?'· on the car':'';s.className='st ok'});
+  let h=r.installed.length?'<p class="ok">On the car: '+r.installed.map(f=>esc(NAMES[f]||f)).join(' + ')+(r.version?' (F20 Tools '+esc(r.version)+')':'')+'.</p>':
+    (r.present?'<p>'+esc(r.host)+' found, no add-ons yet.</p>':'');
+  if(r.ready)h+='<p class="ok">Ready. Tick what you want and press Apply (installer '+esc(a.version)+').</p>';
+  else h+='<p class="bad">Cannot change '+esc(r.host)+':</p>'+ul(r.problems,'');
+  for(const k in r.blocked)h+='<p class="bad">'+esc(NAMES[k]||k)+' cannot be added:</p>'+ul(r.blocked[k],'');
+  if(r.original)h+='<p class="muted">Original files: '+esc(r.original)+'</p>';
+  $('adout').innerHTML=(keep||'')+h+ul(r.notes,'muted');update();}
+$('adcheck').onclick=()=>{$('adout').innerHTML='Checking (read only)...';adCheck()};
+$('adapply').onclick=async()=>{const f=ticked();$('adout').innerHTML='Working...';const a=await call('addons-apply',{features:f});
+  const r=a.result||{message:a.error};await adCheck('<p class="'+(r.ok?'ok':'bad')+'">'+esc(r.message)+'</p>');};
 $('quit').onclick=async()=>{await call('quit');document.body.innerHTML='<p>Installer closed.</p>'};
 </script></body></html>

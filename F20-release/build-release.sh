@@ -1,7 +1,8 @@
 #!/bin/sh
 # Build the F20 Tools installer zips for Windows and macOS.
 #   sh build-release.sh 0.1 /path/to/dist
-# Needs Go (see go.mod) and a staged payload (stage-payload.py). Runs on Linux/WSL, macOS or Git Bash.
+# Needs Go (see go.mod). Runs on Linux/WSL, macOS or Git Bash. (v1.0.1.5: no plugin payload any more; the
+# installer carries only the iDriveDeck add-ons, the car picture finder and the CarPlay checker.)
 # On a Mac with lipo + codesign it also makes "F20 Tools Installer.app"; elsewhere the macOS zip holds
 # the two plain programs (Apple silicon and Intel). Mirrors iDriveDeck desktop-installer/build-release.sh (MIT).
 set -eu
@@ -9,18 +10,17 @@ cd "$(dirname "$0")"
 version="${1:?usage: build-release.sh VERSION OUTPUT_DIR}"
 mkdir -p "${2:?usage: build-release.sh VERSION OUTPUT_DIR}"
 out="$(cd "$2" && pwd)"
-test -f payload/build.json || { echo "No payload: run stage-payload.py --version $version first" >&2; exit 1; }
-grep -q "\"version\": \"$version\"" payload/build.json || { echo "payload/build.json is not version $version" >&2; exit 1; }
+test "$(cat ../VERSION)" = "$version" || { echo "VERSION is $(cat ../VERSION), not $version" >&2; exit 1; }
 dist=$(mktemp -d)
 trap 'rm -rf "$dist"' EXIT
 export CGO_ENABLED=0
 go vet ./...
 go test -count=1 ./...
 mkdir -p "$dist/windows/x64" "$dist/windows/arm64" "$dist/mac"
-GOOS=windows GOARCH=amd64 go build -trimpath -o "$dist/windows/x64/F20ToolsInstaller.exe" .
-GOOS=windows GOARCH=arm64 go build -trimpath -o "$dist/windows/arm64/F20ToolsInstaller.exe" .
-GOOS=darwin GOARCH=arm64 go build -trimpath -o "$dist/mac-arm64" .
-GOOS=darwin GOARCH=amd64 go build -trimpath -o "$dist/mac-amd64" .
+GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-X main.installerVersion=$version" -o "$dist/windows/x64/F20ToolsInstaller.exe" .
+GOOS=windows GOARCH=arm64 go build -trimpath -ldflags "-X main.installerVersion=$version" -o "$dist/windows/arm64/F20ToolsInstaller.exe" .
+GOOS=darwin GOARCH=arm64 go build -trimpath -ldflags "-X main.installerVersion=$version" -o "$dist/mac-arm64" .
+GOOS=darwin GOARCH=amd64 go build -trimpath -ldflags "-X main.installerVersion=$version" -o "$dist/mac-amd64" .
 if command -v lipo >/dev/null && command -v codesign >/dev/null; then
     app="$dist/mac/F20 Tools Installer.app"
     mkdir -p "$app/Contents/MacOS"

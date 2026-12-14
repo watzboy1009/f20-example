@@ -26,22 +26,25 @@ import (
 //go:embed index.html
 var page []byte
 
+// installerVersion is the F20 Tools release; build-release.sh sets it with -ldflags "-X main.installerVersion=...".
+var installerVersion = "1.0.1.5"
+
 type request struct {
 	Local       string   `json:"local"`
 	Head        string   `json:"head"`
 	Password    string   `json:"password"`
-	Fingerprint string   `json:"fingerprint"` // confirmed by the owner after "check"
-	Operation   string   `json:"operation"`   // check | install | uninstall
-	Features    []string `json:"features"`    // install: the ticked features, e.g. ["restart","hello"]
+	Fingerprint string   `json:"fingerprint"` // confirmed by the owner after "connect"
+	Operation   string   `json:"operation"`   // discover | connect | addons-check | addons-apply | find-picture | carplay-check
+	Features    []string `json:"features"`    // addons-apply: the ticked add-ons, e.g. ["hello","restart"]; none = original
 }
 
 type answer struct {
 	Endpoints   []endpoint     `json:"endpoints,omitempty"`
 	Fingerprint string         `json:"fingerprint,omitempty"`
-	Report      *report        `json:"report,omitempty"`
 	Result      *result        `json:"result,omitempty"`
 	Scan        *scanResult    `json:"scan,omitempty"`
 	CarPlay     *carPlayReport `json:"carplay,omitempty"`
+	Addons      *addonsReport  `json:"addons,omitempty"`
 	Version     string         `json:"version,omitempty"`
 	Error       string         `json:"error,omitempty"`
 }
@@ -49,13 +52,9 @@ type answer struct {
 // sim is the simulated head unit used with --simulate (nil otherwise).
 var sim *simCar
 
-func handle(in request, p payload, perr error) answer {
-	// The read-only picture finder (and finding / connecting to the car) work without an F20 Tools payload.
-	if perr != nil && in.Operation != "discover" && in.Operation != "connect" && in.Operation != "find-picture" && in.Operation != "carplay-check" {
-		return answer{Error: perr.Error()}
-	}
+func handle(in request) answer {
 	if sim != nil {
-		return handleSim(in, p)
+		return handleSim(in)
 	}
 	if in.Operation == "discover" {
 		eps, err := discover()
@@ -76,25 +75,26 @@ func handle(in request, p payload, perr error) answer {
 		return answer{Error: "SSH failed: " + err.Error()}
 	}
 	defer client.Close()
-	c := sshCar{client}
+	return run(sshCar{client}, in, "")
+}
+
+// run does one operation on a connected car (real or simulated). tag marks files saved on this computer.
+func run(c headUnit, in request, tag string) answer {
 	switch in.Operation {
-	case "check":
-		r := check(c, p)
-		return answer{Report: &r, Version: p.info.Version}
-	case "install":
-		r := install(c, p, in.Features)
-		return answer{Result: &r}
-	case "uninstall":
-		r := uninstall(c)
+	case "addons-check": // read only
+		r := checkAddons(c)
+		return answer{Addons: &r, Version: installerVersion}
+	case "addons-apply":
+		r := applyAddons(c, installerVersion, tag, in.Features)
 		return answer{Result: &r}
 	case "find-picture": // read only
-		r, err := findCarPicture(c, "")
+		r, err := findCarPicture(c, tag)
 		if err != nil {
 			return answer{Error: err.Error()}
 		}
 		return answer{Scan: &r}
 	case "carplay-check": // read only
-		r, err := checkCarPlay(c, "")
+		r, err := checkCarPlay(c, tag)
 		if err != nil {
 			return answer{Error: err.Error()}
 		}
@@ -104,7 +104,7 @@ func handle(in request, p payload, perr error) answer {
 }
 
 // handleSim answers like handle, but against the in-memory car. No SSH, no ENET broadcast.
-func handleSim(in request, p payload) answer {
+func handleSim(in request) answer {
 	switch in.Operation {
 	case "discover":
 		return answer{Endpoints: []endpoint{{Gateway: "169.254.21.3", Head: "169.254.199.119", Local: "169.254.10.2"}}}
@@ -114,35 +114,18 @@ func handleSim(in request, p payload) answer {
 	if in.Fingerprint != simFingerprint {
 		return answer{Error: "confirm the fingerprint first"}
 	}
-	switch in.Operation {
-	case "check":
-		r := check(sim, p)
-		r.Notes = append(r.Notes, "SIMULATED CAR: "+myVehicleTiles(sim))
-		return answer{Report: &r, Version: p.info.Version}
-	case "install":
-		r := install(sim, p, in.Features)
-		r.Message += " [SIMULATED CAR: " + myVehicleTiles(sim) + "]"
-		return answer{Result: &r}
-	case "uninstall":
-		r := uninstall(sim)
-		r.Message += " [SIMULATED CAR: " + myVehicleTiles(sim) + "]"
-		return answer{Result: &r}
-	case "find-picture":
-		r, err := findCarPicture(sim, "SIMULATED-")
-		if err != nil {
-			return answer{Error: err.Error()}
-		}
-		r.Message = "[SIMULATED CAR] " + r.Message
-		return answer{Scan: &r}
-	case "carplay-check":
-		r, err := checkCarPlay(sim, "SIMULATED-")
-		if err != nil {
-			return answer{Error: err.Error()}
-		}
-		r.Verdict = "[SIMULATED CAR] " + r.Verdict
-		return answer{CarPlay: &r}
+	a := run(sim, in, "SIMULATED-")
+	switch {
+	case a.Addons != nil:
+		a.Addons.Notes = append(a.Addons.Notes, "SIMULATED CAR: "+appearanceButtons(sim))
+	case a.Result != nil:
+		a.Result.Message += " [SIMULATED CAR: " + appearanceButtons(sim) + "]"
+	case a.Scan != nil:
+		a.Scan.Message = "[SIMULATED CAR] " + a.Scan.Message
+	case a.CarPlay != nil:
+		a.CarPlay.Verdict = "[SIMULATED CAR] " + a.CarPlay.Verdict
 	}
-	return answer{Error: "unknown operation"}
+	return a
 }
 
 const simBanner = `<div style="background:#7a5a00;color:#fff;padding:8px 12px;border-radius:8px;margin:8px 0">` +
@@ -152,12 +135,11 @@ func main() {
 	noBrowser := flag.Bool("no-browser", false, "print the URL instead of opening the browser")
 	simulate := flag.Bool("simulate", false, "use a simulated car in memory instead of a real one (for trying the installer)")
 	flag.Parse()
-	p, perr := loadPayload(bundled)
 	if *simulate {
 		sim = newSimCar()
 		addDemoPictures(sim)
 		addDemoCarPlay(sim)
-		p, perr = demoPayload("1.0.1.3 (simulated)"), nil
+		addDemoAppearance(sim)
 		page = []byte(strings.Replace(string(page), "<!--SIMULATION-->", simBanner, 1))
 	}
 	ln, err := net.Listen("tcp4", "127.0.0.1:0")
@@ -207,7 +189,7 @@ func main() {
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(handle(in, p, perr))
+		_ = json.NewEncoder(w).Encode(handle(in))
 	})
 	srv := http.Server{Handler: mux, ReadHeaderTimeout: 4 * time.Second, WriteTimeout: 5 * time.Minute}
 	url := origin + prefix

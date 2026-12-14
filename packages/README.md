@@ -1,2 +1,2 @@
-Gói đã build (`F20Tools-v0.1.zip`) sẽ đặt ở đây sau khi chạy `source/native/build.sh`.
-Mỗi gói là nguyên thư mục `F20Tools/` + file `F20Tools.sha256`.
+Gói plugin F20 Tools (`F20Tools/` + `F20Tools.sha256`) sẽ đặt ở đây sau khi chạy `source/native/build.sh` (cần QNX SDP 6.5).
+Bộ cài Windows/macOS không để ở đây: chúng nằm trong `Downloads\F20Tools-packages\F20Tools-<phiên bản>-packages` và không commit.

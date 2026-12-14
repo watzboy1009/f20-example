@@ -1,15 +1,15 @@
 """Generate the F20 Tools page: native/manifests/F20Tools.xml and F20Tools_ALL_Images.zip.
 
-    python3 tools/make_f20tools.py                  v0.1: Restart iDrive only
-    python3 tools/make_f20tools.py --with-effects   adds Snow / Rain / Meteor shower and Car picture
+    python3 tools/make_f20tools.py                  the page: Car picture placeholder only
+    python3 tools/make_f20tools.py --with-effects   adds Snow / Rain / Meteor shower
     python3 tools/make_f20tools.py --preview images/page.png   also writes a mock-up of the page
 
 Needs Pillow (pip install Pillow). Modeled on iDriveDeck tools/make_warmdeck.py (MIT).
 Coordinates are for the 1280 x 480 panel inside the 1160 x 428 content area at (32, 14), as iDriveDeck uses.
 Component properties: 20 = x, 21 = y, 9 = width, 10 = height; images also 2 = false, 3 = true.
 IDs must match native/src/plugins/f20_tools.cpp.
-Hello BMW (docs/Hello BMW plan.md) is pure RHMI: tile button -> hmiAction 41 -> state 102 (full screen),
-Close button -> hmiAction 43 -> back to state 100. The plugin needs no code for it.
+v1.0.1.5: Restart iDrive and Hello BMW are no longer on this page. They are add-ons inside iDriveDeck's
+"iDrive Appearance" (F20-release/addons.go, docs/iDriveDeck add-ons plan.md). Old page: git tag v1.0.1.3.
 """
 import argparse
 import random
@@ -26,15 +26,11 @@ VERSION = (ROOT.parent / "VERSION").read_text().strip()   # single source of the
 VERSION_H = ROOT / "native" / "src" / "common" / "f20_version.h"
 AREA = (32, 14, 1160, 428)                    # x, y, w, h of the content area
 IMG_BG, IMG_OFF, IMG_ON, IMG_PLAIN = 59100, 59110, 59111, 59112
-IMG_HELLO_BG, IMG_HELLO_TEXT = 59101, 59120   # Hello BMW page: plain starry background, the big text
-HELLO_OPEN, HELLO_CLOSE, HELLO_STATE = 41, 43, 102   # hmiActions (no plugin code): open page 102 / back to 100
-CLOSE_W, CLOSE_H = 220, 56
 EFFECTS = (("Snow", 21, 50, 60), ("Rain", 22, 51, 61), ("Meteor shower", 23, 52, 62))
 TILE_W, TILE_H = 250, 120
 EFFECT_Y, CAR_Y = 70, 250
 COLS = (40, 310, 580)                         # tile x inside the content area
-FEATURES = ("restart", "hello")              # what the installer lets the owner pick, in tile order
-RESTART_STATUS = 54                          # raDataModel the plugin writes the Restart status to
+PICTURE = ("Car picture", 31, 53)             # title, raAction, status model (placeholder in the plugin)
 
 
 def font(size, bold=True):
@@ -55,33 +51,20 @@ def props(el, x, y, w, h, image=False):
         ET.SubElement(p, "property", id="3", value="true")
 
 
-def variant_key(features):
-    """Folder name of one feature choice, e.g. 'restart+hello'."""
-    return "+".join(f for f in FEATURES if f in features)
-
-
-def tiles(with_effects, features=FEATURES):
-    """(title, action, status model, art model or None, x, y) for every tile, in screen coordinates.
-    Only the chosen features get a tile; in v1.0.1 they fill the row from the left."""
+def tiles(with_effects):
+    """(title, action, status model, art model or None, x, y) for every tile, in screen coordinates."""
     ax, ay = AREA[0], AREA[1]
     out = []
     if with_effects:
         for i, (title, action, status, art) in enumerate(EFFECTS):
             out.append((title, action, status, art, ax + COLS[i], ay + EFFECT_Y))
-        out.append(("Car picture", 31, 53, None, ax + COLS[0], ay + CAR_Y))
-        if "restart" in features:
-            out.append(("Restart iDrive", 32, RESTART_STATUS, None, ax + COLS[1], ay + CAR_Y))
-        if "hello" in features:
-            out.append(("Hello BMW", HELLO_OPEN, None, None, ax + COLS[2], ay + CAR_Y))
+        out.append(PICTURE + (None, ax + COLS[0], ay + CAR_Y))
     else:
-        chosen = [t for f, t in (("restart", ("Restart iDrive", 32, RESTART_STATUS, None)),
-                                 ("hello", ("Hello BMW", HELLO_OPEN, None, None))) if f in features]
-        for i, t in enumerate(chosen):
-            out.append(t + (ax + COLS[i], ay + EFFECT_Y))
+        out.append(PICTURE + (None, ax + COLS[0], ay + EFFECT_Y))
     return out
 
 
-def build_xml(with_effects, features=FEATURES, out=OUT):
+def build_xml(with_effects, out=OUT):
     root = ET.Element("pluginApps")
     app = ET.SubElement(root, "pluginApp", applicationType="VehicleInformation",
                         applicationWeight="231", text="F20 Tools")
@@ -95,59 +78,20 @@ def build_xml(with_effects, features=FEATURES, out=OUT):
     comps = ET.SubElement(state, "components")
     props(ET.SubElement(comps, "image", id="300", model="70"), *AREA, image=True)
     cid = 310
-    for title, action, status, art, x, y in tiles(with_effects, features):
-        if action == HELLO_OPEN:
-            ET.SubElement(actions, "hmiAction", id=str(action), target=str(HELLO_STATE))
-        else:
-            ET.SubElement(actions, "raAction", id=str(action))
-            ET.SubElement(models, "raDataModel", id=str(status), modelType="Richtext")
+    for title, action, status, art, x, y in tiles(with_effects):
+        ET.SubElement(actions, "raAction", id=str(action))
+        ET.SubElement(models, "raDataModel", id=str(status), modelType="Richtext")
         art_model = art if art else 71 + cid - 310
         ET.SubElement(models, "imageIdModel", id=str(art_model), imageId=str(IMG_OFF if art else IMG_PLAIN))
         props(ET.SubElement(comps, "image", id=str(cid), model=str(art_model)), x, y, TILE_W, TILE_H, image=True)
         props(ET.SubElement(comps, "button", id=str(cid + 1), action=str(action), text=title), x, y + 14, TILE_W, 54)
-        if status:
-            label = ET.SubElement(comps, "label", id=str(cid + 2), model=str(status))
-        else:
-            label = ET.SubElement(comps, "label", id=str(cid + 2), text="show message")
-        props(label, x + 10, y + 70, TILE_W - 20, 36)
+        props(ET.SubElement(comps, "label", id=str(cid + 2), model=str(status)), x + 10, y + 70, TILE_W - 20, 36)
         cid += 10
     if with_effects:
         ET.SubElement(models, "raDataModel", id="55", modelType="Richtext")
         props(ET.SubElement(comps, "label", id="390", model="55"), AREA[0] + 850, AREA[1] + 300, 300, 100)
-    if "restart" not in features:
-        # The plugin always writes the Restart status; keep its model so that write has a target.
-        ET.SubElement(models, "raDataModel", id=str(RESTART_STATUS), modelType="Richtext")
-    if "hello" in features:
-        build_hello_state(root.find("pluginApp/hmiStates"), actions, models)
     ET.indent(root, space="  ")
     ET.ElementTree(root).write(out / "F20Tools.xml", encoding="utf-8", xml_declaration=True)
-
-
-def hello_layout():
-    """Screen rectangles of the Hello BMW page: (text image), (Close button)."""
-    ax, ay, aw, ah = AREA
-    text = (ax, ay + 70, aw, 220)
-    close = (ax + (aw - CLOSE_W) // 2, ay + 316, CLOSE_W, CLOSE_H)
-    return text, close
-
-
-def build_hello_state(states, actions, models):
-    ET.SubElement(actions, "hmiAction", id=str(HELLO_CLOSE), target="100")
-    ET.SubElement(models, "imageIdModel", id="200", imageId=str(IMG_HELLO_BG))
-    ET.SubElement(models, "imageIdModel", id="201", imageId=str(IMG_HELLO_TEXT))
-    state = ET.SubElement(states, "hmiState", id=str(HELLO_STATE), text="Hello BMW")
-    comps = ET.SubElement(state, "components")
-    props(ET.SubElement(comps, "image", id="500", model="200"), *AREA, image=True)
-    text, close = hello_layout()
-    props(ET.SubElement(comps, "image", id="510", model="201"), *text, image=True)
-    props(ET.SubElement(comps, "button", id="520", action=str(HELLO_CLOSE), text="Close"), *close)
-
-
-def hello_text_image():
-    w, h = AREA[2], 220
-    img = Image.new("RGBA", (w, h))
-    ImageDraw.Draw(img).text((w / 2, h / 2), "Hello BMW", font=font(110), fill="white", anchor="mm")
-    return img
 
 
 def background(with_effects, labels=True):
@@ -200,23 +144,20 @@ def write_version_header():
                          "#ifndef F20_VERSION\n#define F20_VERSION \"%s\"\n#endif\n" % VERSION)
 
 
-def build_images(with_effects, features=FEATURES, out=OUT):
+def build_images(with_effects, out=OUT):
     images = [(IMG_BG, background(with_effects)), (IMG_OFF, tile(False)), (IMG_ON, tile(True)), (IMG_PLAIN, tile(False))]
-    if "hello" in features:
-        images += [(IMG_HELLO_BG, background(with_effects, labels=False)), (IMG_HELLO_TEXT, hello_text_image())]
     with ZipFile(out / "F20Tools_ALL_Images.zip", "w", ZIP_DEFLATED) as z:
         for ident, img in images:
             z.writestr(ZipInfo(f"{ident}.png"), png(img), ZIP_DEFLATED)
 
 
-def preview(path, with_effects, features=FEATURES):
+def preview(path, with_effects):
     """Approximate mock-up: the real buttons are drawn by iDrive in its own style."""
     screen = Image.new("RGBA", (1280, 480), "black")
     screen.alpha_composite(background(with_effects), (AREA[0], AREA[1]))
     d = ImageDraw.Draw(screen)
-    states = {"Snow": "On", "Rain": "Off", "Meteor shower": "Off", "Car picture": "Install from USB / restore",
-              "Restart iDrive": "asks first", "Hello BMW": "show message"}
-    for title, action, status, art, x, y in tiles(with_effects, features):
+    states = {"Snow": "On", "Rain": "Off", "Meteor shower": "Off", "Car picture": "Coming later"}
+    for title, action, status, art, x, y in tiles(with_effects):
         on = states[title] == "On"
         screen.alpha_composite(tile(on), (x, y))
         d.text((x + TILE_W / 2, y + 40), title, font=font(22), fill="white", anchor="mm")
@@ -230,49 +171,19 @@ def preview(path, with_effects, features=FEATURES):
     screen.convert("RGB").save(path)
 
 
-def preview_hello(path):
-    """Mock-up of state 102. Close is drawn focused, as iDrive should focus the only button."""
-    screen = Image.new("RGBA", (1280, 480), "black")
-    screen.alpha_composite(background(False, labels=False), (AREA[0], AREA[1]))
-    text, close = hello_layout()
-    screen.alpha_composite(hello_text_image(), (text[0], text[1]))
-    b = Image.new("RGBA", (CLOSE_W, CLOSE_H))
-    ImageDraw.Draw(b).rounded_rectangle((0, 0, CLOSE_W - 1, CLOSE_H - 1), radius=10, fill=(14, 22, 38, 225),
-                                        outline=(235, 240, 250, 255), width=3)
-    screen.alpha_composite(b, (close[0], close[1]))
-    ImageDraw.Draw(screen).text((close[0] + CLOSE_W / 2, close[1] + CLOSE_H / 2), "Close", font=font(22),
-                                fill="white", anchor="mm")
-    screen.convert("RGB").save(path)
-
-
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--with-effects", action="store_true")
     ap.add_argument("--preview")
-    ap.add_argument("--variants", type=Path,
-                    help="also write every feature choice for the installer: DIR/<restart|hello|restart+hello>/")
+    ap.add_argument("--out", type=Path, default=OUT, help="folder for F20Tools.xml + image zip (default native/manifests)")
     a = ap.parse_args()
-    build_xml(a.with_effects)
-    build_images(a.with_effects)
+    a.out.mkdir(parents=True, exist_ok=True)
+    build_xml(a.with_effects, a.out)
+    build_images(a.with_effects, a.out)
     write_version_header()
-    if a.variants:
-        if a.with_effects:
-            ap.error("--variants is only for the v1.0.1 page (no --with-effects yet)")
-        for n in range(1, 1 << len(FEATURES)):
-            chosen = [f for i, f in enumerate(FEATURES) if n >> i & 1]
-            d = a.variants / variant_key(chosen)
-            d.mkdir(parents=True, exist_ok=True)
-            build_xml(False, chosen, d)
-            build_images(False, chosen, d)
-            if a.preview:
-                p = Path(a.preview)
-                preview(p.with_name(p.stem + "-variant-" + variant_key(chosen).replace("+", "-") + p.suffix), False, chosen)
-        print("variants in", a.variants)
     if a.preview:
         preview(a.preview, a.with_effects)
-        p = Path(a.preview)
-        preview_hello(p.with_name(p.stem + "-hello" + p.suffix))
-    print("F20 Tools v" + VERSION + ": wrote", OUT / "F20Tools.xml", "and F20Tools_ALL_Images.zip", "(with effects)" if a.with_effects else "(v0.1)")
+    print("F20 Tools v" + VERSION + ": wrote", a.out / "F20Tools.xml", "and F20Tools_ALL_Images.zip", "(with effects)" if a.with_effects else "(Car picture placeholder only)")
 
 
 if __name__ == "__main__":

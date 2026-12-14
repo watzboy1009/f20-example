@@ -4,14 +4,16 @@ package main
 // can be tried on a PC without a car: nothing is sent over the network and nothing on any car changes.
 
 import (
-	"encoding/json"
+	"embed"
 	"errors"
 	"path"
+	"regexp"
 	"sort"
 	"strings"
 )
 
-var appLib, coreLib = []byte("app-framework"), []byte("core-framework")
+//go:embed simhost
+var simHost embed.FS
 
 type simCar struct {
 	files      map[string][]byte
@@ -32,8 +34,6 @@ func newSimCar() *simCar {
 	for _, d := range []string{root, plugins, plugins + "/BoostDeck"} {
 		c.dirs[d] = true
 	}
-	c.files[libDir+"libAppFramework.A.so"] = appLib
-	c.files[libDir+"libCoreFramework.A.so"] = coreLib
 	c.files[plugins+"/BoostDeck/BoostDeck.manifest"] = []byte("<id>115</id>")
 	return c
 }
@@ -138,6 +138,11 @@ func (c *simCar) Move(from, to string) error {
 		}
 	}
 	move(c.dirs)
+	if d, ok := c.files[from]; ok { // a single file
+		c.files[to], c.modes[to] = d, c.modes[from]
+		delete(c.files, from)
+		delete(c.modes, from)
+	}
 	for k, v := range c.files {
 		if strings.HasPrefix(k, from+"/") {
 			c.files[to+strings.TrimPrefix(k, from)] = v
@@ -189,42 +194,6 @@ func (c *simCar) RemoveTree(p string) error {
 // simFingerprint is what the simulated head unit shows instead of a real SSH host key.
 const simFingerprint = "SHA256:SIMULATED-CAR-nothing-is-sent-to-a-real-car"
 
-// demoPayload stands in for the real F20 Tools build in --simulate: the same files and choices, with
-// placeholder contents, built for the simulated car's framework pair.
-func demoPayload(version string) payload {
-	p := payload{info: buildInfo{Version: version, App: digest(appLib), Core: digest(coreLib)},
-		variants: map[string][]payloadFile{}}
-	for _, n := range required {
-		mode := uint32(0644)
-		if executables[n] {
-			mode = 0755
-		}
-		p.files = append(p.files, payloadFile{n, []byte("demo " + n + " " + version), mode})
-	}
-	sort.Slice(p.files, func(i, j int) bool { return p.files[i].name < p.files[j].name })
-	for _, key := range []string{"restart", "hello", "restart+hello"} {
-		for _, n := range pageFiles {
-			p.variants[key] = append(p.variants[key], payloadFile{n, []byte("demo " + n + " for " + key), 0644})
-		}
-	}
-	return p
-}
-
-// myVehicleTiles says what My Vehicle > F20 Tools would show on the simulated car.
-func myVehicleTiles(c car) string {
-	raw, err := c.ReadFile(plugins + "/" + appName + "/" + featuresFile)
-	if err != nil {
-		return "My Vehicle has no F20 Tools entry"
-	}
-	var in installedInfo
-	_ = json.Unmarshal(raw, &in)
-	var tiles []string
-	for _, f := range in.Features {
-		tiles = append(tiles, featureNames[f])
-	}
-	return "My Vehicle > F20 Tools shows: " + strings.Join(tiles, ", ")
-}
-
 // addDemoCarPlay makes the simulated car look like one with wireless CarPlay, Wi-Fi and Bluetooth running.
 func addDemoCarPlay(c *simCar) {
 	c.outputs = map[string]string{
@@ -238,3 +207,39 @@ func addDemoCarPlay(c *simCar) {
 		cmdFSC: "/var/opt/sys/fsc/demo_0x8F.fsc\n",
 	}
 }
+
+// addDemoAppearance installs iDriveDeck's "iDrive Appearance" (the v0.7.20 package files, MIT) on the simulated car.
+func addDemoAppearance(c *simCar) {
+	c.dirs[hostDir] = true
+	for _, n := range []string{hostApp + ".manifest", hostApp + ".xml", hostApp + "_ALL_Images.zip"} {
+		data, err := simHost.ReadFile("simhost/" + n)
+		if err != nil {
+			panic(err)
+		}
+		c.files[hostDir+"/"+n] = data
+	}
+	c.files[hostDir+"/lib"+hostApp+".so"] = []byte("demo libDeckAppearance.so")
+}
+
+// appearanceButtons says which buttons My Vehicle > iDrive Appearance page 100 would show on the simulated car.
+func appearanceButtons(c car) string {
+	data, err := c.ReadFile(hostXML)
+	if err != nil {
+		return "My Vehicle has no " + hostTitle + " entry"
+	}
+	page := string(data)
+	if i := page100Open.FindStringIndex(page); i != nil {
+		page = page[i[0]:]
+		page = page[:strings.Index(page, "</hmiState>")]
+	}
+	var names []string
+	for _, m := range buttonText.FindAllStringSubmatch(page, -1) {
+		if strings.Contains(m[0], `id="450" action="145"`) {
+			m[1] += " (asks first)" // opens the "Restart iDrive?" page instead of restarting at once
+		}
+		names = append(names, m[1])
+	}
+	return "My Vehicle > " + hostTitle + " shows: " + strings.Join(names, ", ")
+}
+
+var buttonText = regexp.MustCompile(`<button [^>]*text="([^"]+)"`)
