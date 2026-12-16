@@ -4,8 +4,8 @@ Tạo bộ cài **F20 Tools Installer** cho Windows và macOS, giống cách ID6
 một chương trình Go duy nhất, mở một trang web trên máy (127.0.0.1) để tìm xe qua cáp ENET và làm việc qua SSH.
 
 **v1.0.1.5:** bộ cài không còn cài plugin F20 Tools (không payload, không cần QNX). Các bước:
-1 Kết nối, 2 **iDriveDeck add-ons** (Hello BMW + Restart iDrive hỏi trước, trong iDrive Appearance),
-3 Car picture finder (chỉ đọc), 4 CarPlay checker (chỉ đọc). Bộ cài plugin cũ còn trong git tag v1.0.1.3.
+1 Kết nối, 2 **iDriveDeck add-ons** (trang F20 Tools, Hello BMW, trong iDrive Appearance; Restart hỏi trước bỏ từ v1.0.1.7),
+3 Car picture finder (chỉ đọc), 4 CarPlay checker (chỉ đọc), 5 Headunit reader (chỉ đọc, HSFZ cổng 6801, chỉ gửi UDS 22; từ v1.0.1.8). Bộ cài plugin cũ còn trong git tag v1.0.1.3.
 
 ## Thư mục
 
@@ -17,8 +17,9 @@ một chương trình Go duy nhất, mở một trang web trên máy (127.0.0.1)
 | `remote.go` | Các thao tác file trên đầu iDrive qua SSH, chỉ trong `/var/opt/hmi/data/ID5` |
 | `common.go` | Đường dẫn trên xe, kết quả, hàm phụ dùng chung |
 | `addons.go` | iDriveDeck add-ons: đọc iDrive Appearance, tìm file gốc, ghép add-on, backup, đổi file an toàn |
-| `hostpage/` | Ảnh Hello BMW 59101/59120 (700 px, `source/tools/make_hello_host.py`) |
+| `hostpage/` | Ảnh 59101/59120 (Hello BMW), 59102 (trang F20 Tools, có số phiên bản) (700 px, `source/tools/make_hello_host.py`) |
 | `picture.go`, `carplaycheck.go` | Car picture finder, CarPlay checker (chỉ đọc) |
+| `coding.go`, `catalog.go`, `catalogs/`, `simgateway.go` | Headunit reader (chỉ đọc, HSFZ/UDS 22), tên tham số theo catalog CAFD (evocode, Apache-2.0), gateway giả cho test / `--simulate` |
 | `simcar.go`, `simhost/` | Đầu iDrive giả trong bộ nhớ (có iDrive Appearance của iDriveDeck 0.7.20) cho test và `--simulate` |
 | `addons_test.go`, `tools_test.go` | Test (danh sách: `source/native/tests/IDRIVEDECK-ADDONS-TEST-CASES.md`) |
 | `template/` | `Try-without-car.bat` (chạy với xe giả trên Windows), khung app macOS |
@@ -29,10 +30,10 @@ một chương trình Go duy nhất, mở một trang web trên máy (127.0.0.1)
 
 ## Các bước phát hành
 
-1. Đặt số phiên bản trong `../VERSION` (ví dụ 1.0.1.5).
+1. Đặt số phiên bản trong `../VERSION` (ví dụ 1.0.1.9), rồi `python3 ../source/tools/make_hello_host.py` để vẽ lại ảnh trang F20 (có số phiên bản).
 2. Thử: `go test ./...` và `go run . --simulate` (thanh vàng SIMULATION, xe giả, không gửi gì ra mạng).
-3. Build (WSL / Linux / macOS, cần Go): `sh build-release.sh 1.0.1.5 ../packages`.
-   Kết quả: `F20Tools-Installer-v1.0.1.5-Windows.zip`, `...-macOS.zip`, `.sha256`. Trên Mac có `lipo` + `codesign`
+3. Build (WSL / Linux / macOS, cần Go): `sh build-release.sh 1.0.1.9 ../packages`.
+   Kết quả: `F20Tools-Installer-v1.0.1.9-Windows.zip`, `...-macOS.zip`, `.sha256`. Trên Mac có `lipo` + `codesign`
    thì ra `F20 Tools Installer.app`; build từ Windows/WSL thì zip macOS chứa 2 chương trình riêng, chưa ký.
 4. Dùng trên xe (xe đỗ, iDrive bật, cáp ENET, SSH tạm thời): theo `README-USER.md`. Apply là một bước thay đổi xe,
    cần chủ xe đồng ý.

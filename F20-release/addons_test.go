@@ -91,11 +91,31 @@ func onlyHostFilesChanged(t *testing.T, before map[string][]byte, c *simCar) {
 
 func apply(t *testing.T, c car, want bool, keys ...string) result {
 	t.Helper()
-	r := applyAddons(c, "1.0.1.5", "", keys)
+	r := applyList(c, "1.0.1.5", "", oldList(t, keys...))
 	if r.OK != want {
 		t.Fatalf("apply %v: %+v", keys, r)
 	}
 	return r
+}
+
+// oldList picks add-ons the way the v1.0.1.5/1.0.1.6 installer did, legacy ones included, so tests can
+// build cars that an older installer left behind (Restart iDrive asks first is legacy since v1.0.1.7).
+func oldList(t *testing.T, keys ...string) []addon {
+	t.Helper()
+	want := map[string]bool{}
+	for _, k := range keys {
+		if _, ok := addonByKey(k); !ok || want[k] {
+			t.Fatalf("bad test keys %v", keys)
+		}
+		want[k] = true
+	}
+	var out []addon
+	for _, a := range addons {
+		if want[a.key] {
+			out = append(out, a)
+		}
+	}
+	return out
 }
 
 // page returns the text of one hmiState.
@@ -276,11 +296,7 @@ func TestApplyTransitionsAlwaysFromOriginal(t *testing.T) {
 }
 
 func mustSort(t *testing.T, k []string) []addon {
-	a, err := sortKeys(k)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return a
+	return oldList(t, k...)
 }
 
 func TestApplyNothingToChange(t *testing.T) {
@@ -423,25 +439,16 @@ func TestBlockedAddonOnly(t *testing.T) {
 		name, blocked, ok string
 		spoil             func(c *simCar)
 	}{
-		{"slot taken", "hello", "restart", func(c *simCar) {
+		{"slot taken", "hello", "", func(c *simCar) {
 			c.files[hostXML] = regexp.MustCompile(`(<button id="450" action="47" text="Restart iDrive">\s*<properties>\s*<property id="20" value=")20(")`).
 				ReplaceAll(c.files[hostXML], []byte("${1}360${2}"))
 		}},
-		{"hello action id taken", "hello", "restart", func(c *simCar) {
+		{"hello action id taken", "hello", "f20", func(c *simCar) {
 			c.files[hostXML] = bytes.Replace(c.files[hostXML], []byte(`<hmiAction id="12" target="102" />`),
 				[]byte(`<hmiAction id="12" target="102" /><hmiAction id="141" target="100" />`), 1)
 		}},
-		{"hello image in zip", "hello", "restart", func(c *simCar) {
+		{"hello image in zip", "hello", "f20", func(c *simCar) {
 			c.files[hostZip], _ = rezip(c.files[hostZip], map[string][]byte{"59101.png": []byte("x")}, nil)
-		}},
-		{"restart page id taken", "restart", "hello", func(c *simCar) {
-			c.files[hostXML] = bytes.Replace(c.files[hostXML], []byte(`<hmiState id="101"`), []byte(`<hmiState id="141"`), 1)
-		}},
-		{"restart button changed", "restart", "hello", func(c *simCar) {
-			c.files[hostXML] = bytes.Replace(c.files[hostXML], []byte(restartFrom), []byte(`<button id="450" action="47" text="Reboot">`), 1)
-		}},
-		{"no restart action", "restart", "hello", func(c *simCar) {
-			c.files[hostXML] = bytes.Replace(c.files[hostXML], []byte(`<raAction id="47" />`), []byte(`<raAction id="48" />`), 1)
 		}},
 	}
 	for _, tc := range cases {
@@ -449,14 +456,16 @@ func TestBlockedAddonOnly(t *testing.T) {
 			c := hostCar(t)
 			tc.spoil(c)
 			r := checkAddons(c)
-			if !r.Ready || len(r.Blocked[tc.blocked]) == 0 || len(r.Blocked[tc.ok]) != 0 {
+			if !r.Ready || len(r.Blocked[tc.blocked]) == 0 || (tc.ok != "" && len(r.Blocked[tc.ok]) != 0) {
 				t.Fatalf("check: %+v", r)
 			}
 			before := snap(c)
 			apply(t, c, false, tc.blocked)
-			apply(t, c, false, "hello", "restart")
+			apply(t, c, false, "hello", "f20")
 			sameFiles(t, before, c)
-			apply(t, c, true, tc.ok)
+			if tc.ok != "" {
+				apply(t, c, true, tc.ok)
+			}
 		})
 	}
 }
@@ -464,8 +473,10 @@ func TestBlockedAddonOnly(t *testing.T) {
 func TestBadChoicesChangeNothing(t *testing.T) {
 	c := hostCar(t)
 	before := snap(c)
-	for _, k := range [][]string{{"effects"}, {"hello", "hello"}, {"Hello BMW"}} {
-		apply(t, c, false, k...)
+	for _, k := range [][]string{{"effects"}, {"hello", "hello"}, {"Hello BMW"}, {"restart"}, {"hello", "restart"}} {
+		if r := applyAddons(c, "1.0.1.7", "", k); r.OK {
+			t.Errorf("%v accepted: %+v", k, r)
+		}
 	}
 	sameFiles(t, before, c)
 }
@@ -507,7 +518,7 @@ func TestSwapFailurePutsFilesBack(t *testing.T) {
 		c := hostCar(t)
 		apply(t, c, true, "hello")
 		before := snap(c)
-		if r := applyAddons(&failingSwap{c, target}, "1.0.1.5", "", []string{"hello", "restart"}); r.OK {
+		if r := applyList(&failingSwap{c, target}, "1.0.1.5", "", oldList(t, "hello", "restart")); r.OK {
 			t.Fatalf("apply should fail: %+v", r)
 		}
 		clean(t, c)
@@ -557,7 +568,10 @@ func TestAddonsThroughInstaller(t *testing.T) {
 	if a := op("addons-check"); a.Error != "" || a.Addons == nil || !a.Addons.Ready || a.Version != installerVersion {
 		t.Fatalf("addons-check: %+v", a)
 	}
-	if a := op("addons-apply", "hello", "restart"); a.Result == nil || !a.Result.OK || !strings.Contains(a.Result.Message, "Restart iDrive (asks first), Hello BMW]") {
+	if a := op("addons-apply", "hello", "restart"); a.Result == nil || a.Result.OK || !strings.Contains(a.Result.Message, "no longer offered") {
+		t.Fatalf("restart must be refused since v1.0.1.7: %+v", a)
+	}
+	if a := op("addons-apply", "hello", "f20"); a.Result == nil || !a.Result.OK {
 		t.Fatalf("addons-apply: %+v", a)
 	}
 	if a := op("addons-apply"); !a.Result.OK || !strings.Contains(a.Result.Message, "the original "+hostTitle) {
@@ -572,7 +586,9 @@ func TestWriteAddonsDemo(t *testing.T) {
 		t.Skip("set F20_DEMO_OUT")
 	}
 	c := hostCar(t)
-	apply(t, c, true, "hello", "restart")
+	if r := applyAddons(c, "1.0.1.7", "", []string{"f20", "hello"}); !r.OK {
+		t.Fatal(r.Message)
+	}
 	_ = os.MkdirAll(out, 0755)
 	_ = os.WriteFile(filepath.Join(out, hostApp+".xml"), c.files[hostXML], 0644)
 	_ = os.WriteFile(filepath.Join(out, hostApp+"_ALL_Images.zip"), c.files[hostZip], 0644)
@@ -589,4 +605,209 @@ func (f *failingSwap) Move(from, to string) error {
 		return os.ErrPermission
 	}
 	return f.simCar.Move(from, to)
+}
+
+// ---------------------------------------------------------------- F20 Tools page (v1.0.1.6)
+
+func TestApplyF20PageWithAll(t *testing.T) {
+	c := hostCar(t)
+	before := snap(c)
+	apply(t, c, true, "f20", "hello", "restart")
+	clean(t, c)
+	onlyHostFilesChanged(t, before, c)
+	live := c.files[hostXML]
+	if back, err := stripXML(live); err != nil || !bytes.Equal(back, before[hostXML]) {
+		t.Fatal("host XML changed outside the add-on parts")
+	}
+	p100 := hmiPage(t, live, "100")
+	if !strings.Contains(p100, f20Addon.signature) || strings.Contains(p100, helloAddon.signature) || !strings.Contains(p100, restartTo) {
+		t.Error("page 100 should have F20 Tools in the free slot, no Hello button, and the retargeted Restart")
+	}
+	f20 := hmiPage(t, live, "142")
+	for _, want := range []string{`text="F20 Tools"`, helloAddon.signature, `<button id="453" action="145" text="Restart iDrive">`,
+		`<button id="454" action="20" text="Snow">`, `<button id="455" action="26" text="Rain">`,
+		`<label id="456" text="Car picture: coming later">`, `<button id="458" action="148" text="Back">`, `<label id="457" model="50">`,
+		`<image id="460" model="202">`} {
+		if !strings.Contains(f20, want) {
+			t.Error("F20 Tools page lacks", want)
+		}
+	}
+	for _, want := range []string{`<hmiAction id="143" target="142" />`, `<hmiAction id="146" target="142" />`,
+		`<hmiAction id="147" target="142" />`, `<hmiAction id="148" target="100" />`, `<imageIdModel id="202" imageId="59102" />`} {
+		if !strings.Contains(string(live), want) {
+			t.Error("missing", want)
+		}
+	}
+	if n := strings.Count(string(live), `action="47"`); n != 1 {
+		t.Errorf("action 47 used by %d buttons, want only Restart now", n)
+	}
+	z := zipContents(t, c.files[hostZip])
+	art := addonImages([]addon{f20Addon})
+	if !bytes.Equal(z["59102.png"], art["59102.png"]) || z["59101.png"] == nil || len(z) != len(zipContents(t, before[hostZip]))+3 {
+		t.Error("image zip should be the host's images plus 59101, 59102, 59120")
+	}
+	if _, err := parseHost(live); err != nil {
+		t.Fatal(err)
+	}
+	got := appearanceButtons(c)
+	if !strings.Contains(got, "Restart iDrive (asks first), F20 Tools; F20 Tools page shows: Hello BMW, Restart iDrive, Snow, Rain, Back") {
+		t.Error(got)
+	}
+}
+
+func TestApplyF20PageAlone(t *testing.T) {
+	c := hostCar(t)
+	before := snap(c)
+	apply(t, c, true, "f20")
+	live := c.files[hostXML]
+	f20 := hmiPage(t, live, "142")
+	if strings.Contains(f20, `id="451"`) || strings.Contains(f20, `id="453"`) {
+		t.Error("Hello / Restart tiles must only be there when ticked")
+	}
+	if !strings.Contains(string(live), restartFrom) {
+		t.Error("iDrive Appearance's own Restart button must stay as it was")
+	}
+	if z := zipContents(t, c.files[hostZip]); len(z) != len(zipContents(t, before[hostZip]))+1 || z["59101.png"] != nil {
+		t.Error("only 59102 is added")
+	}
+	if s := checkAddons(c); strings.Join(s.Installed, ",") != "f20" {
+		t.Errorf("%+v", s)
+	}
+	apply(t, c, true)
+	sameHost(t, before, c)
+}
+
+func sameHost(t *testing.T, before map[string][]byte, c *simCar) {
+	t.Helper()
+	if !bytes.Equal(c.files[hostXML], before[hostXML]) || !bytes.Equal(c.files[hostZip], before[hostZip]) {
+		t.Fatal("not the original iDrive Appearance")
+	}
+}
+
+// Adding or removing the F20 Tools page moves Hello BMW between page 100 and the F20 page; every step must still
+// give the same files as a fresh apply, and nothing ticked the original. Starts from a v1.0.1.5 car.
+func TestF20TransitionsAlwaysFromOriginal(t *testing.T) {
+	steps := [][]string{{"hello", "restart"}, {"f20", "hello", "restart"}, {"f20"}, {"hello"}, {"f20", "hello"}, {"restart", "f20"}, {}}
+	ref := map[string][]byte{}
+	for _, k := range steps {
+		c := hostCar(t)
+		apply(t, c, true, k...)
+		ref[strings.Join(keys(mustSort(t, k)), ",")] = c.files[hostXML]
+	}
+	c := hostCar(t)
+	orig := snap(c)
+	for _, k := range steps {
+		apply(t, c, true, k...)
+		clean(t, c)
+		key := strings.Join(keys(mustSort(t, k)), ",")
+		if key == "" {
+			sameHost(t, orig, c)
+			continue
+		}
+		if !bytes.Equal(c.files[hostXML], ref[key]) {
+			t.Fatalf("after %v the XML differs from a fresh apply", k)
+		}
+		if s := checkAddons(c); strings.Join(s.Installed, ",") != key || !s.Ready {
+			t.Fatalf("after %v: %+v", k, s)
+		}
+		// cutting out without a backup gives the original too
+		if back, err := stripXML(c.files[hostXML]); err != nil || !bytes.Equal(back, orig[hostXML]) {
+			t.Fatalf("after %v strip failed: %v", k, err)
+		}
+	}
+}
+
+func TestF20PageBlockedOnly(t *testing.T) {
+	c := hostCar(t)
+	c.files[hostXML] = bytes.Replace(c.files[hostXML], []byte(`<raAction id="20" />`), []byte(`<raAction id="19" />`), 1)
+	r := checkAddons(c)
+	if !r.Ready || len(r.Blocked["f20"]) == 0 || len(r.Blocked["hello"]) != 0 || len(r.Blocked["restart"]) != 0 {
+		t.Fatalf("%+v", r)
+	}
+	before := snap(c)
+	apply(t, c, false, "f20", "hello")
+	sameFiles(t, before, c)
+	apply(t, c, true, "hello", "restart")
+}
+
+func TestF20WithoutAccentModel(t *testing.T) {
+	c := hostCar(t)
+	c.files[hostXML] = regexp.MustCompile(`\s*<imageIdModel id="65300"[^>]*/>`).ReplaceAll(c.files[hostXML], nil)
+	before := snap(c)
+	apply(t, c, true, "f20", "hello", "restart")
+	if strings.Contains(string(c.files[hostXML]), `id="65306"`) {
+		t.Error("accent bar added although the host has no accent model")
+	}
+	if back, err := stripXML(c.files[hostXML]); err != nil || !bytes.Equal(back, before[hostXML]) {
+		t.Fatal("strip without accent failed")
+	}
+}
+
+// v1.0.1.7: Restart iDrive asks first is no longer offered. A host that would not fit it must not block
+// anything any more, and the check must not list it as blocked.
+func TestRestartNoLongerChecked(t *testing.T) {
+	spoil := []func(c *simCar){
+		func(c *simCar) {
+			c.files[hostXML] = bytes.Replace(c.files[hostXML], []byte(`<hmiState id="101"`), []byte(`<hmiState id="141"`), 1)
+		},
+		func(c *simCar) {
+			c.files[hostXML] = bytes.Replace(c.files[hostXML], []byte(restartFrom), []byte(`<button id="450" action="47" text="Reboot">`), 1)
+		},
+		func(c *simCar) {
+			c.files[hostXML] = bytes.Replace(c.files[hostXML], []byte(`<raAction id="47" />`), []byte(`<raAction id="48" />`), 1)
+		},
+	}
+	for i, f := range spoil {
+		c := hostCar(t)
+		f(c)
+		r := checkAddons(c)
+		if !r.Ready || len(r.Blocked) != 0 {
+			t.Fatalf("case %d: %+v", i, r)
+		}
+		if a := applyAddons(c, "1.0.1.7", "", []string{"hello"}); !a.OK {
+			t.Fatalf("case %d: %+v", i, a)
+		}
+	}
+}
+
+// A car that the v1.0.1.5/1.0.1.6 installer left with Restart iDrive asks first: the check says so, and Apply
+// with any new choice takes it out and gives back iDrive Appearance's own Restart iDrive button.
+func TestLegacyRestartIsCleanedOnApply(t *testing.T) {
+	for _, old := range [][]string{{"restart"}, {"hello", "restart"}, {"f20", "hello", "restart"}} {
+		for _, now := range [][]string{{}, {"hello"}, {"f20", "hello"}, {"f20"}} {
+			c := hostCar(t)
+			orig := snap(c)
+			apply(t, c, true, old...)
+			r := checkAddons(c)
+			found := false
+			for _, n := range r.Notes {
+				if strings.Contains(n, "Restart iDrive asks first is on the car but removed in v1.0.1.7") {
+					found = true
+				}
+			}
+			if !found || !r.Ready {
+				t.Fatalf("%v: check must name the legacy add-on: %+v", old, r)
+			}
+			if a := applyAddons(c, "1.0.1.7", "", now); !a.OK {
+				t.Fatalf("%v -> %v: %+v", old, now, a)
+			}
+			x := string(c.files[hostXML])
+			if !strings.Contains(x, restartFrom) || strings.Contains(x, `<hmiState id="141"`) || strings.Contains(x, `action="145"`) {
+				t.Fatalf("%v -> %v: restart add-on still on the car", old, now)
+			}
+			ref := hostCar(t)
+			if len(now) > 0 {
+				applyAddons(ref, "1.0.1.7", "", now)
+			}
+			if !bytes.Equal(c.files[hostXML], ref.files[hostXML]) {
+				t.Fatalf("%v -> %v: result differs from a fresh install of %v", old, now, now)
+			}
+			if len(now) == 0 && !bytes.Equal(c.files[hostXML], orig[hostXML]) {
+				t.Fatal("nothing chosen must give back the original")
+			}
+			if c2 := checkAddons(c); len(c2.Notes) != 0 && strings.Contains(strings.Join(c2.Notes, " "), "asks first") {
+				t.Fatalf("legacy note after clean-up: %v", c2.Notes)
+			}
+		}
+	}
 }

@@ -1,4 +1,27 @@
-# iDriveDeck add-ons plan (v1.0.1.5): Hello BMW + Restart iDrive hỏi trước
+# iDriveDeck add-ons plan (v1.0.1.5–v1.0.1.7): Hello BMW, trang F20 Tools (Restart iDrive hỏi trước: bỏ ở v1.0.1.7)
+
+## v1.0.1.7: bỏ add-on Restart iDrive hỏi trước (Tobi, 2026-12-14)
+- Lý do: iDrive Appearance đã có sẵn nút Restart iDrive.
+- Bộ cài chỉ còn tick Hello BMW và F20 Tools page. Trang F20 không còn ô Restart.
+- Add-on restart thành "legacy" (`addon.legacy` trong addons.go): không chọn được (sortKeys từ chối), không kiểm tra
+  Blocked, nhưng vẫn nhận ra trên xe: Check ghi chú, Apply luôn dựng từ gốc nên cắt nó ra và trả nút 450 về action 47.
+
+## v1.0.1.6: trang F20 Tools (Tobi duyệt cách A, 2026-12-14; đề xuất https://claude.ai/artifact/81EqoTEYsRsdQvkZsp9Lxa)
+
+| Phần | Giá trị |
+| --- | --- |
+| Nút trang 100 | `button 452 "F20 Tools"`, x 360 y 241 (ô Hello cũ), `hmiAction 147 → 142` |
+| Trang | `hmiState 142 "F20 Tools"`, nền `image 460` model 202 → ảnh 59102 (700x440, chữ F20 Tools + version, `make_hello_host.py`) |
+| Hàng 1 (y 70) | Hello BMW `button 451` (nếu tick) · Restart iDrive `button 453 action 145` (nếu tick, mở trang hỏi) |
+| Hàng 2 (y 137) | Snow `button 454 action 20` · Rain `button 455 action 26` (lệnh sẵn có của iDrive Appearance) |
+| Hàng 3 (y 204) | `label 456` "Car picture: coming later" · Back `button 458`, `hmiAction 148 → 100` |
+| Trạng thái | `label 457` model 50; vạch accent `image 65306` nếu có model 65300 |
+
+- Có trang F20 thì Hello không còn ở trang 100; Close (143) và Cancel (146) quay về 142. Không có trang F20 thì như v1.0.1.5.
+- Không đổi tên mục My Vehicle (A+ chưa làm). Meteor shower không có (iDriveDeck không có lệnh).
+- Bộ cài ghép mọi add-on được tick thành 1 khối cho mỗi chỗ chèn, nên cắt ra đúng từng byte với mọi tổ hợp.
+
+## v1.0.1.5
 
 Tobi duyệt ngày 2026-12-14 (cách 1: dùng nút Restart iDrive sẵn có của iDrive Appearance, cho nó hỏi trước).
 Đề xuất đầy đủ: https://claude.ai/artifact/SaWenXy8aVa8LmsPjn8Rjy. Hello BMW giữ nguyên cách làm của

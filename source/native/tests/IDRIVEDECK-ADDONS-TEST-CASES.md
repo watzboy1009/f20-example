@@ -24,6 +24,15 @@ Bản v1.0.1.4 (I1–I15, chỉ Hello BMW) được thay bằng các case dướ
 | A17 | TestWithoutAccentModel | edge | Không có model 65300: không thêm vạch accent; trả gốc đúng |
 | A18 | TestMergeNeedsLinePerTag | negative | XML 1 dòng: từ chối, không ghép bừa |
 | A19 | TestAddonsThroughInstaller | happy | Qua bộ cài (--simulate): cần xác nhận fingerprint; check, apply cả 2, bỏ hết = gốc |
+| A20 | TestApplyF20PageWithAll | happy | Tick cả 3: trang 100 có nút F20 Tools (không còn nút Hello), trang 142 có Hello, Restart (145), Snow (20), Rain (26), Car picture, Back, trạng thái; Close/Cancel về 142; zip thêm 59101/59102/59120; cắt ra = gốc |
+| A21 | TestApplyF20PageAlone | happy | Chỉ trang F20: không có ô Hello/Restart, nút Restart của app chủ giữ nguyên, zip chỉ thêm 59102; bỏ tick = gốc |
+| A22 | TestF20TransitionsAlwaysFromOriginal | edge | 7 lần đổi tick (từ trạng thái v1.0.1.5, thêm/bỏ trang F20): mỗi lần = bản dựng mới; cắt ra = gốc; bỏ hết = gốc |
+| A23 | TestF20PageBlockedOnly | negative | Thiếu raAction 20: chỉ khoá trang F20, Hello + Restart vẫn cài được |
+| A24 | TestF20WithoutAccentModel | edge | Không có model 65300: không thêm vạch 65306; cắt ra = gốc |
+| A25 | TestRestartNoLongerChecked | edge | v1.0.1.7: host không hợp Restart (trang 141 bị chiếm, nút 450 đổi, thiếu raAction 47) không còn khoá gì; Hello vẫn cài |
+| A26 | TestLegacyRestartIsCleanedOnApply | happy | Xe có Restart asks first (cài bằng bản cũ): Check ghi chú; Apply với {} / Hello / F20+Hello / F20 cho đúng bản dựng mới, nút Restart gốc trở lại |
+
+Từ v1.0.1.7 các test dùng "restart" (A1–A24) dựng xe "bản cũ" qua `oldList` + `applyList`; chọn "restart" qua bộ cài bị từ chối (A13, A19).
 
 Plugin F20 Tools (`source/native`, `make -f host-test.mk test`): test-v01 / test-full (effects, Car picture, action 32 cũ
 không còn xử lý) + `check_layout.py` L1–L4, L10, L12 (không còn id nào của Restart / Hello BMW).

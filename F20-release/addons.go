@@ -37,7 +37,7 @@ import (
 	"strings"
 )
 
-//go:embed hostpage/59101.png hostpage/59120.png
+//go:embed hostpage/59101.png hostpage/59102.png hostpage/59120.png
 var hostArt embed.FS
 
 const (
@@ -67,17 +67,47 @@ type addon struct {
 	images    []int  // image files added to the host's image zip
 	// retarget: an existing host line changed in place (from -> to). Empty for none.
 	retargetFrom, retargetTo string
-	parts                    func(accent bool) addonParts
+	parts                    func(c ctx) addonParts
 	needs                    func(h hostInfo, doc string) []string // what the original host must have
+	// legacy: no longer offered (cannot be ticked), but still recognised on the car so that Apply cuts it out
+	// and puts the original back. Restart iDrive asks first is legacy since v1.0.1.7.
+	legacy string
 }
 
 type idSet struct{ actions, models, states, components, images []int }
+
+// ctx is what an add-on's text depends on: whether the host has the accent bar model, and which add-ons go in
+// together (with the F20 Tools page, Hello BMW and Restart iDrive sit on that page instead of page 100).
+type ctx struct{ accent, hello, restart, f20 bool }
+
+func ctxFor(list []addon, accent bool) ctx {
+	c := ctx{accent: accent}
+	for _, a := range list {
+		switch a.key {
+		case "hello":
+			c.hello = true
+		case "restart":
+			c.restart = true
+		case "f20":
+			c.f20 = true
+		}
+	}
+	return c
+}
+
+// home is the page that Close / Cancel go back to: the F20 Tools page when it is there, else page 100.
+func (c ctx) home() string {
+	if c.f20 {
+		return "142"
+	}
+	return "100"
+}
 
 // addonParts is the text inserted before each closing tag; "" = nothing there.
 type addonParts struct{ actions, models, page100, states string }
 
 // The add-ons in the order their parts go into the XML. This order is fixed so every Apply gives the same bytes.
-var addons = []addon{helloAddon, restartAddon}
+var addons = []addon{helloAddon, restartAddon, f20Addon}
 
 func addonByKey(k string) (addon, bool) {
 	for _, a := range addons {
@@ -101,14 +131,16 @@ var helloAddon = addon{
 	ids: idSet{actions: []int{141, 143}, models: []int{200, 201}, states: []int{140},
 		components: []int{451, 500, 510, 520, 65304}, images: []int{59101, 59120}},
 	images: []int{59101, 59120},
-	parts: func(accent bool) addonParts {
+	parts: func(x ctx) addonParts {
 		a, c, s := "      ", "          ", "      "
 		var p addonParts
-		p.actions = block(a + `<hmiAction id="141" target="140" />` + "\n" + a + `<hmiAction id="143" target="100" />` + "\n")
+		p.actions = block(a + `<hmiAction id="141" target="140" />` + "\n" + a + `<hmiAction id="143" target="` + x.home() + `" />` + "\n")
 		p.models = block(a + `<imageIdModel id="200" imageId="59101" />` + "\n" + a + `<imageIdModel id="201" imageId="59120" />` + "\n")
-		p.page100 = block(c + `<button id="451" action="141" text="Hello BMW">` + "\n" + props(c+"  ", helloTile, false) + c + "</button>\n")
+		if !x.f20 { // with the F20 Tools page, its tile is on that page (f20Addon)
+			p.page100 = block(helloButton(c, helloTile))
+		}
 		body := s + `<hmiState id="140" text="Hello BMW">` + "\n" + s + "  <components>\n"
-		if accent {
+		if x.accent {
 			body += c + `<image id="65304" model="65300">` + "\n" + props(c+"  ", rect{0, 2, 700, 3}, true) + c + "</image>\n"
 		}
 		body += c + `<image id="500" model="200">` + "\n" + props(c+"  ", rect{0, 8, 700, 440}, true) + c + "</image>\n"
@@ -127,6 +159,10 @@ var helloAddon = addon{
 	},
 }
 
+func helloButton(indent string, r rect) string {
+	return indent + `<button id="451" action="141" text="Hello BMW">` + "\n" + props(indent+"  ", r, false) + indent + "</button>\n"
+}
+
 // ---------------------------------------------------------------- Restart iDrive (asks first)
 
 // restartFrom is iDrive Appearance's own Restart button: raAction 47 -> deck-accent-qnx --restart
@@ -137,16 +173,17 @@ const (
 )
 
 var restartAddon = addon{
-	key: "restart", name: "Restart iDrive",
+	key: "restart", name: "Restart iDrive asks first",
+	legacy:       "removed in v1.0.1.7 (iDrive Appearance already has its own Restart iDrive button)",
 	signature:    restartTo,
 	ids:          idSet{actions: []int{145, 146}, states: []int{141}, components: []int{530, 531, 532, 533, 65305}},
 	retargetFrom: restartFrom, retargetTo: restartTo,
-	parts: func(accent bool) addonParts {
+	parts: func(x ctx) addonParts {
 		a, c, s := "      ", "          ", "      "
 		var p addonParts
-		p.actions = block(a + `<hmiAction id="145" target="141" />` + "\n" + a + `<hmiAction id="146" target="100" />` + "\n")
+		p.actions = block(a + `<hmiAction id="145" target="141" />` + "\n" + a + `<hmiAction id="146" target="` + x.home() + `" />` + "\n")
 		body := s + `<hmiState id="141" text="Restart iDrive?">` + "\n" + s + "  <components>\n"
-		if accent {
+		if x.accent {
 			body += c + `<image id="65305" model="65300">` + "\n" + props(c+"  ", rect{0, 2, 700, 3}, true) + c + "</image>\n"
 		}
 		body += c + `<label id="530" text="Park first. iDrive will restart.">` + "\n" + props(c+"  ", rect{20, 40, 660, 54}, false) + c + "</label>\n"
@@ -172,6 +209,73 @@ var restartAddon = addon{
 	},
 }
 
+// ---------------------------------------------------------------- F20 Tools page (v1.0.1.6)
+// A "F20 Tools" button in the free slot of page 100 opens page 142: starry background with the title and version
+// (image 59102), and tiles laid out like iDrive Appearance's own buttons (two columns of 320 x 54):
+//   Hello BMW (if ticked) | Restart iDrive (if ticked, opens "Restart iDrive?")
+//   Snow                  | Rain            (iDrive Appearance's own raActions 20 / 26: the same effect code
+//                                            F20 Tools' snow.c was copied from)
+//   "Car picture: coming later" (label) | Back
+//   status line (model 50: what iDrive Appearance reports, e.g. snow on/off, restart refused)
+// Meteor shower has no handler in iDriveDeck, so it needs the F20 plugin (QNX) and is not here.
+
+var f20Rows = [3]int{70, 137, 204}
+
+var f20Addon = addon{
+	key: "f20", name: "F20 Tools page",
+	signature: `<button id="452" action="147" text="F20 Tools">`,
+	ids: idSet{actions: []int{147, 148}, models: []int{202}, states: []int{142},
+		components: []int{452, 453, 454, 455, 456, 457, 458, 460, 65306}, images: []int{59102}},
+	images: []int{59102},
+	parts: func(x ctx) addonParts {
+		a, c, s := "      ", "          ", "      "
+		var p addonParts
+		p.actions = block(a + `<hmiAction id="147" target="142" />` + "\n" + a + `<hmiAction id="148" target="100" />` + "\n")
+		p.models = block(a + `<imageIdModel id="202" imageId="59102" />` + "\n")
+		p.page100 = block(c + `<button id="452" action="147" text="F20 Tools">` + "\n" + props(c+"  ", helloTile, false) + c + "</button>\n")
+		btn := func(id, action int, text string, r rect) string {
+			return c + fmt.Sprintf(`<button id="%d" action="%d" text="%s">`, id, action, text) + "\n" + props(c+"  ", r, false) + c + "</button>\n"
+		}
+		left := func(row int) rect { return rect{20, f20Rows[row], 320, 54} }
+		right := func(row int) rect { return rect{360, f20Rows[row], 320, 54} }
+		body := s + `<hmiState id="142" text="F20 Tools">` + "\n" + s + "  <components>\n"
+		if x.accent {
+			body += c + `<image id="65306" model="65300">` + "\n" + props(c+"  ", rect{0, 2, 700, 3}, true) + c + "</image>\n"
+		}
+		body += c + `<image id="460" model="202">` + "\n" + props(c+"  ", rect{0, 8, 700, 440}, true) + c + "</image>\n"
+		if x.hello {
+			body += helloButton(c, left(0))
+		}
+		if x.restart {
+			body += btn(453, 145, "Restart iDrive", right(0))
+		}
+		body += btn(454, 20, "Snow", left(1)) + btn(455, 26, "Rain", right(1))
+		body += c + `<label id="456" text="Car picture: coming later">` + "\n" + props(c+"  ", left(2), false) + c + "</label>\n"
+		body += btn(458, 148, "Back", right(2))
+		body += c + `<label id="457" model="50">` + "\n" + props(c+"  ", rect{20, 330, 660, 42}, false) + c + "</label>\n"
+		p.states = block(body + s + "  </components>\n" + s + "</hmiState>\n")
+		return p
+	},
+	needs: func(h hostInfo, doc string) []string {
+		var out []string
+		for _, r := range h.page100 {
+			if r.overlaps(helloTile) {
+				out = append(out, fmt.Sprintf("the free slot on page 100 (x %d, y %d) is taken in this version of %s", helloTile.x, helloTile.y, hostTitle))
+				break
+			}
+		}
+		for _, id := range []int{20, 26} {
+			if !h.actions[id] {
+				out = append(out, fmt.Sprintf("%s has no snow / rain action %d in this version", hostTitle, id))
+			}
+		}
+		if !h.models[50] {
+			out = append(out, hostTitle+" has no status model 50 in this version")
+		}
+		return out
+	},
+}
+
 // ---------------------------------------------------------------- reading the host XML
 
 type rect struct{ x, y, w, h int }
@@ -179,8 +283,6 @@ type rect struct{ x, y, w, h int }
 func (a rect) overlaps(b rect) bool {
 	return a.x < b.x+b.w && b.x < a.x+a.w && a.y < b.y+b.h && b.y < a.y+a.h
 }
-
-// ---------------------------------------------------------------- reading the host XML
 
 type hostInfo struct {
 	actions, models, states, components, images map[int]bool
@@ -361,8 +463,12 @@ var page100Open = regexp.MustCompile(`<hmiState\s+id="100"[\s>]`)
 func sortKeys(chosen []string) ([]addon, error) {
 	want := map[string]bool{}
 	for _, k := range chosen {
-		if _, ok := addonByKey(k); !ok {
+		a, ok := addonByKey(k)
+		if !ok {
 			return nil, fmt.Errorf("unknown add-on %q", k)
+		}
+		if a.legacy != "" {
+			return nil, fmt.Errorf("%s is no longer offered: %s", a.name, a.legacy)
 		}
 		if want[k] {
 			return nil, fmt.Errorf("add-on %q chosen twice", k)
@@ -382,17 +488,12 @@ func sortKeys(chosen []string) ([]addon, error) {
 // except the one line a retarget changes.
 func mergeXML(orig []byte, chosen []addon, accent bool) ([]byte, error) {
 	doc := string(orig)
-	var all addonParts
 	for _, a := range chosen {
 		if strings.Contains(doc, a.signature) {
 			return nil, errors.New(a.name + " is already in this " + hostTitle + " XML")
 		}
-		p := a.parts(accent)
-		all.actions += p.actions
-		all.models += p.models
-		all.page100 += p.page100
-		all.states += p.states
 	}
+	all := combined(chosen, accent)
 	// Insert from the end of the file backwards so earlier positions stay valid.
 	var err error
 	if all.states != "" {
@@ -446,6 +547,21 @@ func mergeXML(orig []byte, chosen []addon, accent bool) ([]byte, error) {
 	return []byte(doc), nil
 }
 
+// combined is the text of the chosen add-ons together, per closing tag, in the fixed order. mergeXML inserts each
+// piece as one block, so stripXML can cut each one out again exactly.
+func combined(chosen []addon, accent bool) addonParts {
+	x := ctxFor(chosen, accent)
+	var all addonParts
+	for _, a := range chosen {
+		p := a.parts(x)
+		all.actions += p.actions
+		all.models += p.models
+		all.page100 += p.page100
+		all.states += p.states
+	}
+	return all
+}
+
 // installedAddons lists the add-ons whose signature is in the XML, in the fixed order.
 func installedAddons(data []byte) []addon {
 	var out []addon
@@ -483,27 +599,25 @@ func stripXML(data []byte) ([]byte, error) {
 	}
 	for _, accent := range []bool{true, false} {
 		out, ok := data, true
-		for _, a := range present {
-			p := a.parts(accent)
-			for _, part := range []string{p.actions, p.models, p.page100, p.states} {
-				if part == "" {
-					continue
-				}
-				if bytes.Count(out, []byte(part)) != 1 {
-					ok = false
-					break
-				}
-				out = bytes.Replace(out, []byte(part), nil, 1)
+		all := combined(present, accent)
+		for _, part := range []string{all.actions, all.models, all.page100, all.states} {
+			if part == "" {
+				continue
 			}
-			if ok && a.retargetTo != "" {
-				if bytes.Count(out, []byte(a.retargetTo)) != 1 {
-					ok = false
-				} else {
-					out = bytes.Replace(out, []byte(a.retargetTo), []byte(a.retargetFrom), 1)
-				}
-			}
-			if !ok {
+			if bytes.Count(out, []byte(part)) != 1 {
+				ok = false
 				break
+			}
+			out = bytes.Replace(out, []byte(part), nil, 1)
+		}
+		for _, a := range present {
+			if !ok || a.retargetTo == "" {
+				continue
+			}
+			if bytes.Count(out, []byte(a.retargetTo)) != 1 {
+				ok = false
+			} else {
+				out = bytes.Replace(out, []byte(a.retargetTo), []byte(a.retargetFrom), 1)
 			}
 		}
 		if !ok {
@@ -729,6 +843,11 @@ func checkAddons(c car) addonsReport {
 		return r
 	}
 	r.Installed = keys(installedAddons(live.xml))
+	for _, a := range installedAddons(live.xml) {
+		if a.legacy != "" {
+			r.Notes = append(r.Notes, a.name+" is on the car but "+a.legacy+". Apply takes it out and puts "+hostTitle+"'s own button back.")
+		}
+	}
 	orig, err := findOriginal(c, live)
 	if err != nil {
 		r.Problems = append(r.Problems, err.Error())
@@ -746,6 +865,9 @@ func checkAddons(c car) addonsReport {
 		return r
 	}
 	for _, a := range addons {
+		if a.legacy != "" {
+			continue
+		}
 		if p := clashes(a, info, string(orig.xml), names); len(p) > 0 {
 			r.Blocked[a.key] = p
 		}
@@ -791,6 +913,11 @@ func applyAddons(c car, version, tag string, chosenKeys []string) result {
 	if err != nil {
 		return result{Message: "Nothing changed: " + err.Error()}
 	}
+	return applyList(c, version, tag, chosen)
+}
+
+// applyList applies add-ons already checked by sortKeys (tests also use it to build cars of older versions).
+func applyList(c car, version, tag string, chosen []addon) result {
 	r := checkAddons(c)
 	if !r.Ready {
 		return result{Message: "Nothing changed: " + strings.Join(r.Problems, "; ")}

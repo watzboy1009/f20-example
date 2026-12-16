@@ -74,14 +74,21 @@ func discover() ([]endpoint, error) {
 				mu.Unlock()
 			}
 			if len(heads) == 0 {
+				gw, head := "", ""
+				if len(gateways) > 0 {
+					gw = gateways[0]
+				}
 				for _, h := range []string{"169.254.199.119", "169.254.199.99"} { // usual head unit addresses
 					if c, err := enetDial(local, h, "22", 1500*time.Millisecond); err == nil {
 						c.Close()
-						mu.Lock()
-						found = append(found, endpoint{"", h, local})
-						mu.Unlock()
+						head = h
 						break
 					}
+				}
+				if gw != "" || head != "" { // a gateway alone is enough for the Headunit reader
+					mu.Lock()
+					found = append(found, endpoint{gw, head, local})
+					mu.Unlock()
 				}
 			}
 		}(local)

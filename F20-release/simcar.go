@@ -221,17 +221,29 @@ func addDemoAppearance(c *simCar) {
 	c.files[hostDir+"/lib"+hostApp+".so"] = []byte("demo libDeckAppearance.so")
 }
 
-// appearanceButtons says which buttons My Vehicle > iDrive Appearance page 100 would show on the simulated car.
+// appearanceButtons says which buttons My Vehicle > iDrive Appearance page 100 (and the F20 Tools page, when it is
+// there) would show on the simulated car.
 func appearanceButtons(c car) string {
 	data, err := c.ReadFile(hostXML)
 	if err != nil {
 		return "My Vehicle has no " + hostTitle + " entry"
 	}
-	page := string(data)
-	if i := page100Open.FindStringIndex(page); i != nil {
-		page = page[i[0]:]
-		page = page[:strings.Index(page, "</hmiState>")]
+	out := "My Vehicle > " + hostTitle + " shows: " + strings.Join(pageButtons(string(data), page100Open), ", ")
+	if f20 := pageButtons(string(data), f20PageOpen); f20 != nil {
+		out += "; F20 Tools page shows: " + strings.Join(f20, ", ")
 	}
+	return out
+}
+
+var f20PageOpen = regexp.MustCompile(`<hmiState\s+id="142"[\s>]`)
+
+func pageButtons(doc string, open *regexp.Regexp) []string {
+	i := open.FindStringIndex(doc)
+	if i == nil {
+		return nil
+	}
+	page := doc[i[0]:]
+	page = page[:strings.Index(page, "</hmiState>")]
 	var names []string
 	for _, m := range buttonText.FindAllStringSubmatch(page, -1) {
 		if strings.Contains(m[0], `id="450" action="145"`) {
@@ -239,7 +251,8 @@ func appearanceButtons(c car) string {
 		}
 		names = append(names, m[1])
 	}
-	return "My Vehicle > " + hostTitle + " shows: " + strings.Join(names, ", ")
+	return names
 }
 
 var buttonText = regexp.MustCompile(`<button [^>]*text="([^"]+)"`)
+

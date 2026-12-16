@@ -27,15 +27,17 @@ import (
 var page []byte
 
 // installerVersion is the F20 Tools release; build-release.sh sets it with -ldflags "-X main.installerVersion=...".
-var installerVersion = "1.0.1.5"
+var installerVersion = "1.0.1.9"
 
 type request struct {
 	Local       string   `json:"local"`
 	Head        string   `json:"head"`
 	Password    string   `json:"password"`
 	Fingerprint string   `json:"fingerprint"` // confirmed by the owner after "connect"
-	Operation   string   `json:"operation"`   // discover | connect | addons-check | addons-apply | find-picture | carplay-check
+	Operation   string   `json:"operation"`   // discover | connect | addons-check | addons-apply | find-picture | carplay-check | coding-modules | coding-read
 	Features    []string `json:"features"`    // addons-apply: the ticked add-ons, e.g. ["hello","restart"]; none = original
+	Gateway     string   `json:"gateway"`     // coding-*: the ENET gateway (HSFZ port 6801)
+	Module      int      `json:"module"`      // coding-read: module address 0x00..0x7F
 }
 
 type answer struct {
@@ -45,6 +47,7 @@ type answer struct {
 	Scan        *scanResult    `json:"scan,omitempty"`
 	CarPlay     *carPlayReport `json:"carplay,omitempty"`
 	Addons      *addonsReport  `json:"addons,omitempty"`
+	Coding      *codingReport  `json:"coding,omitempty"`
 	Version     string         `json:"version,omitempty"`
 	Error       string         `json:"error,omitempty"`
 }
@@ -62,6 +65,9 @@ func handle(in request) answer {
 			return answer{Error: err.Error()}
 		}
 		return answer{Endpoints: eps}
+	}
+	if a, ok := codingOp(in, ""); ok { // read only, over HSFZ: needs no SSH
+		return a
 	}
 	if in.Fingerprint == "" { // first contact: only learn the fingerprint
 		_, fp, err := sshConnect(in.Local, in.Head, in.Password, "")
@@ -103,6 +109,17 @@ func run(c headUnit, in request, tag string) answer {
 	return answer{Error: "unknown operation"}
 }
 
+// codingOp runs the read-only Headunit reader (coding.go) for coding-modules / coding-read.
+func codingOp(in request, tag string) (answer, bool) {
+	switch in.Operation {
+	case "coding-modules":
+		return runCoding(in.Local, in.Gateway, -1, tag), true
+	case "coding-read":
+		return runCoding(in.Local, in.Gateway, in.Module, tag), true
+	}
+	return answer{}, false
+}
+
 // handleSim answers like handle, but against the in-memory car. No SSH, no ENET broadcast.
 func handleSim(in request) answer {
 	switch in.Operation {
@@ -110,6 +127,12 @@ func handleSim(in request) answer {
 		return answer{Endpoints: []endpoint{{Gateway: "169.254.21.3", Head: "169.254.199.119", Local: "169.254.10.2"}}}
 	case "connect":
 		return answer{Fingerprint: simFingerprint}
+	}
+	if a, ok := codingOp(in, "SIMULATED-"); ok {
+		if a.Coding != nil {
+			a.Coding.Message = "[SIMULATED CAR, made-up modules and coding] " + a.Coding.Message
+		}
+		return a
 	}
 	if in.Fingerprint != simFingerprint {
 		return answer{Error: "confirm the fingerprint first"}
@@ -140,6 +163,9 @@ func main() {
 		addDemoPictures(sim)
 		addDemoCarPlay(sim)
 		addDemoAppearance(sim)
+		demo := newDemoGateway()
+		demo.demoFlip = true
+		dialGateway = demo.dial
 		page = []byte(strings.Replace(string(page), "<!--SIMULATION-->", simBanner, 1))
 	}
 	ln, err := net.Listen("tcp4", "127.0.0.1:0")
@@ -191,7 +217,7 @@ func main() {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(handle(in))
 	})
-	srv := http.Server{Handler: mux, ReadHeaderTimeout: 4 * time.Second, WriteTimeout: 5 * time.Minute}
+	srv := http.Server{Handler: mux, ReadHeaderTimeout: 4 * time.Second, WriteTimeout: 20 * time.Minute}
 	url := origin + prefix
 	if sim != nil {
 		fmt.Println("SIMULATION: no real car is used.")

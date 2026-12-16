@@ -1,6 +1,8 @@
-"""iDriveDeck add-ons in "iDrive Appearance": Hello BMW art + simulator mock-up (v1.0.1.4/v1.0.1.5, no QNX build).
+"""iDriveDeck add-ons in "iDrive Appearance": page art + simulator mock-up (v1.0.1.4-v1.0.1.7, no QNX build).
 
-    python3 tools/make_hello_host.py                       write the two page images into F20-release/hostpage/
+    python3 tools/make_hello_host.py                       write the page images into F20-release/hostpage/:
+                                                           59101 Hello background, 59120 Hello text,
+                                                           59102 F20 Tools page background (title + VERSION)
     python3 tools/make_hello_host.py --preview XML ZIP OUT  draw a mock-up of a host XML + image zip
                                                            (page 100, the Hello page, the "Restart iDrive?" page)
 
@@ -21,7 +23,8 @@ from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT.parent / "F20-release" / "hostpage"
-IMG_BG, IMG_TEXT = 59101, 59120
+IMG_BG, IMG_TEXT, IMG_F20 = 59101, 59120, 59102
+VERSION = (ROOT.parent / "VERSION").read_text().strip()   # drawn top-right on the F20 Tools page
 BG = (0, 8, 700, 440)          # x, y, w, h of the Hello page background inside the 700 px pane
 TEXT = (0, 100, 700, 160)      # the "Hello BMW" text image
 
@@ -59,11 +62,25 @@ def text_image():
     return img
 
 
+def f20_background():
+    """The F20 Tools page (v1.0.1.6): starry background, "F20 Tools" title top-left, version top-right.
+    Tiles are iDrive's own buttons on top of it (rows from y 70), as on the F20 Tools plugin page."""
+    img = background()
+    draw = ImageDraw.Draw(img)
+    for i, c in enumerate(("#4fa8ff", "#1c4fa0")):     # title accent stripes, as make_f20tools.py
+        draw.polygon([(20 + i * 12, 40), (30 + i * 12, 20), (37 + i * 12, 20), (27 + i * 12, 40)], fill=c)
+    draw.text((50, 16), "F20 Tools", font=font(24), fill="white")
+    ver, vf = "v" + VERSION, font(16, bold=False)
+    draw.text((BG[2] - 20 - draw.textlength(ver, font=vf), 22), ver, font=vf, fill="#c8d4e6")
+    return img
+
+
 def write_images(out=OUT):
     out.mkdir(parents=True, exist_ok=True)
-    background().save(out / f"{IMG_BG}.png", format="PNG")
-    text_image().save(out / f"{IMG_TEXT}.png", format="PNG")
-    print(f"wrote {out / f'{IMG_BG}.png'} and {out / f'{IMG_TEXT}.png'}")
+    for ident, img in ((IMG_BG, background()), (IMG_TEXT, text_image()), (IMG_F20, f20_background())):
+        img.save(out / f"{ident}.png", format="PNG")
+    (out / f"{IMG_F20}.version").write_text(VERSION + "\n")   # build-release.sh checks the page shows this release
+    print(f"wrote {IMG_BG}, {IMG_TEXT}, {IMG_F20} .png into {out} (F20 Tools page: v{VERSION})")
 
 
 # ---------------------------------------------------------------- preview (simulator)
@@ -107,6 +124,11 @@ def preview(xml_path, zip_path, out):
     with ZipFile(zip_path) as z:
         images = {n: z.read(n) for n in z.namelist()}
     panels = [(draw_state(app, "100", images, app.get("text", "?")), "My Vehicle > iDrive Appearance (page 100)")]
+    f20 = app.find("hmiStates/hmiState[@text='F20 Tools']")
+    if f20 is not None:
+        first = next((c.get("id") for c in f20.find("components") if c.tag == "button"), None)
+        panels.append((draw_state(app, f20.get("id"), images, "F20 Tools", first),
+                       "after pressing F20 Tools (page %s)" % f20.get("id")))
     hello = app.find("hmiStates/hmiState[@text='Hello BMW']")
     if hello is not None:
         panels.append((draw_state(app, hello.get("id"), images, "Hello BMW", "520"),

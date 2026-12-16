@@ -1,5 +1,27 @@
 # Changelog
 
+## v1.0.1.9 (2026-12-16, chưa thử trên xe)
+- Đổi tên bước 5 **Coding reader** → **Headunit reader** (Tobi). Báo cáo mới: `F20Tools-headunit-reader-<địa chỉ>-<giờ>.txt` (+ .json để so lần sau), `F20Tools-headunit-reader-modules-<giờ>.txt`. Kế hoạch: `source/docs/Headunit reader plan.md`. Chức năng giữ nguyên.
+- Sửa: hai lần đọc trong cùng một giây không còn ghi đè báo cáo của nhau (thêm hậu tố -2, -3); "so với lần trước" chọn đúng lần đọc mới nhất. 48 test bộ cài.
+
+## v1.0.1.8 (2026-12-15, chưa thử trên xe)
+- Bộ cài: **Headunit reader** (chỉ đọc, bước 5, ô tick riêng, không cần SSH): nối HSFZ tới gateway cổng 6801 qua ENET. **Find modules** hỏi `22 F150` + `22 F101` ở mọi địa chỉ 00-7F, liệt kê module trả lời kèm tên CAFD. **Read coding** đọc `F101`, `37FE` (dấu coding) và mọi khối `3000-3FFF` của một module, hiện dạng hex thô. Lưu báo cáo .txt trong Downloads.
+- Chỉ gửi UDS `22`: mọi lệnh khác (2E, 10, 27, 31, 14, 11, 2F...) bị chặn trước khi gửi. Gateway giả (`simgateway.go`) cho test và `--simulate`. Bộ cài: 48 test (thêm 12 test coding).
+- Head unit (63): chỉ đọc `3000-3010` (coding NBT Evo + chữ ký, theo evocode) → vài giây thay vì vài phút. Giải mã SVK theo bố cục đã kiểm chứng trên xe thật (các mục 8 byte ở cuối).
+- **Tên tham số**: khi có catalog cho đúng CAFD của module thì hiện tên + giá trị cạnh hex. Có sẵn catalog khởi đầu của evocode (Apache-2.0; CAFD 00001EF6 006.031.014: A4A, CarPlay full-screen, CarPlay enable). Thêm catalog `cafd_<id>.json` vào `Downloads/F20Tools-catalogs`. Các mục BimmerCode (âm lượng khởi động, chuông, start animation...) chưa có vị trí byte công khai.
+- Khối HU có tên theo BimmerCode expert mode (3000 HMI, 3001 EXBOX, 3002 AUDIO_TUNER_TRAFFIC, 3003 TELEFON_TELEMATIK_ONLINE, 3004 SYSTEM_EINSTELLUNGEN, 3005 APIX_CID; 3010 = chữ ký).
+- **So với lần đọc trước**: mỗi lần đọc lưu thêm .json; lần sau liệt kê từng byte đổi (khối, byte, cũ → mới, bit nào). Dùng để tìm vị trí một mục BimmerCode: đọc, đổi 1 mục, đọc lại.
+- Find car điền cả IP gateway; nếu chỉ gateway trả lời (không thấy head unit) vẫn dùng được cho Headunit reader.
+
+## v1.0.1.7 (2026-12-14, chưa thử trên xe)
+- **Bỏ add-on "Restart iDrive asks first"** (Tobi: iDrive Appearance đã có sẵn nút Restart iDrive). Bước 2 của bộ cài chỉ còn tick **Hello BMW** và **F20 Tools page**; trang F20 Tools không còn ô Restart.
+- Xe đã cài Restart asks first bằng v1.0.1.5/1.0.1.6: Check ghi chú "is on the car but removed in v1.0.1.7"; Apply (bất kỳ lựa chọn nào) cắt nó ra và trả lại nút Restart iDrive gốc của iDrive Appearance. Chọn "restart" bị từ chối, không đổi gì.
+- Test bộ cài: 36 (thêm TestRestartNoLongerChecked, TestLegacyRestartIsCleanedOnApply).
+
+## v1.0.1.6 (2026-12-14, chưa thử trên xe)
+- **Trang F20 Tools trong iDrive Appearance** (add-on thứ 3, tick "F20 Tools page", không cần QNX): nút **F20 Tools** ở ô trống trang 100 mở trang 142 (nền sao, chữ F20 Tools, số phiên bản; ảnh 59102). Các ô: Hello BMW và Restart iDrive (nếu tick), **Snow** / **Rain** (dùng raAction 20 / 26 sẵn có của iDrive Appearance), Car picture (sắp có), Back; dòng trạng thái model 50. Khi có trang F20, ô Hello chuyển vào trang F20; Close / Cancel quay về trang F20. Meteor shower chưa có (iDriveDeck không có lệnh này). Đề xuất: https://claude.ai/artifact/81EqoTEYsRsdQvkZsp9Lxa.
+- Ghép / cắt add-on theo khối chung cho mọi tổ hợp tick; 34 test bộ cài.
+
 ## v1.0.1.5 (2026-12-14, chưa thử trên xe)
 - **iDriveDeck add-ons** (bộ cài bước 2, không cần QNX): tick **Hello BMW** và/hoặc **Restart iDrive asks first**, bấm Apply. Restart: nút Restart iDrive sẵn có của iDrive Appearance giờ mở trang "Restart iDrive?" (Cancel / Restart now); chỉ Restart now gửi lệnh khởi động lại (raAction 47 của iDriveDeck). Apply luôn dựng từ file gốc; bỏ hết tick = trả gốc. Backup `F20-addons-<giờ>`; nhận cả backup `F20-hello-` của v1.0.1.4. Kế hoạch: `source/docs/iDriveDeck add-ons plan.md`.
 - **Bỏ Restart iDrive và Hello BMW khỏi plugin F20 Tools** (tile, trang 102, action 32/41/43, model 54, worker `f20-restart-qnx`, 24 test restart, layout L5–L11, simulator restart). Trang F20 Tools còn: nền, version, ô Car picture (placeholder), effects (tắt). Mã cũ: tag v1.0.1.3.

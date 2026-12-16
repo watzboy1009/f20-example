@@ -18,6 +18,7 @@ button.danger{background:#b3402e}.mono{font-family:ui-monospace,monospace;word-b
 <button id="find">Find car automatically</button>
 <label>Head unit IP</label><input id="head" type="text" placeholder="169.254.199.119">
 <label>This computer's IP on the ENET cable (leave empty if unsure)</label><input id="local" type="text">
+<label>Gateway IP (for step 5, filled by Find car)</label><input id="gw" type="text" placeholder="169.254.x.x">
 <label>SSH password</label><input id="pw" type="password" autocomplete="off">
 <button id="connect">Connect</button>
 <div id="fpbox" hidden><p>Head unit fingerprint:<br><span id="fp" class="mono"></span></p>
@@ -26,14 +27,14 @@ button.danger{background:#b3402e}.mono{font-family:ui-monospace,monospace;word-b
 
 <h2>2. iDriveDeck add-ons (no QNX build needed)</h2>
 <div class="card">
-<div class="muted">Adds to iDriveDeck's <b>iDrive Appearance</b> menu (My Vehicle). Needs iDriveDeck with iDrive Appearance on the car.
-Only two files of that app change: <span class="mono">DeckAppearance.xml</span> and, for Hello BMW,
+<div class="muted">Adds to iDriveDeck's <b>iDrive Appearance</b> menu (My Vehicle): the F20 Tools page and Hello BMW. (Restart iDrive is already in iDrive Appearance; the old "Restart asks first" add-on is no longer offered and Apply takes it out if it is on the car.) Needs iDriveDeck with iDrive Appearance on the car.
+Only two files of that app change: <span class="mono">DeckAppearance.xml</span> and, for Hello BMW / the F20 Tools page,
 <span class="mono">DeckAppearance_ALL_Images.zip</span>. Apply always starts from the original files and adds what is ticked.
 Untick everything and Apply to put the original back. The originals are saved first on this computer
 (Downloads/F20Tools-backups) and on the car (PluginBackups/F20-addons-&lt;time&gt;). Reinstalling iDriveDeck removes the add-ons.</div>
 <div id="addons">
 <label><input type="checkbox" class="addon" value="hello" disabled> Hello BMW <span class="muted">(a "Hello BMW" button next to Restart iDrive opens a full page with Close)</span> <span class="st" data-f="hello"></span></label>
-<label><input type="checkbox" class="addon" value="restart" disabled> Restart iDrive asks first <span class="muted">(iDrive Appearance's Restart iDrive button opens "Restart iDrive?" with Cancel / Restart now)</span> <span class="st" data-f="restart"></span></label>
+<label><input type="checkbox" class="addon" value="f20" disabled> F20 Tools page <span class="muted">(a "F20 Tools" button opens the F20 Tools page: Hello BMW if ticked, Snow, Rain, Car picture coming later)</span> <span class="st" data-f="f20"></span></label>
 </div>
 <button id="adcheck" disabled>Check (read only)</button>
 <hr style="border:0;border-top:1px solid #2b3a50">
@@ -62,25 +63,42 @@ path mentions the car, then saves a zip in your Downloads folder.</div>
 <button id="cpcheck" disabled>Run CarPlay checker</button>
 <div id="cpout"></div>
 </div>
+<h2>5. Headunit reader (read only)</h2>
+<div class="card">
+<div class="muted">Reads the coding of the car's modules over ENET (gateway port 6801), like E-Sys or BimmerCode, but it
+<b>only reads</b>: every request is UDS <span class="mono">22</span> (ReadDataByIdentifier). It never writes coding, never opens
+another diagnostic session, never clears or resets anything. Needs only the ENET cable and the gateway IP (no SSH).
+<b>Find modules</b> asks every address for <span class="mono">F150</span> and <span class="mono">F101</span> (software and CAFD list, about 1-2 minutes).
+<b>Read coding</b> reads one module's <span class="mono">F101</span>, the coding stamp <span class="mono">37FE</span> and its coding blocks
+(head unit: <span class="mono">3000-3010</span>, a few seconds; other modules: <span class="mono">3000-3FFF</span>, a few minutes). Coding is shown raw (hex);
+settings get names when a catalog for the module's CAFD is known (built in: evocode's starter catalog; more in Downloads/F20Tools-catalogs). Reports are saved in your Downloads folder.
+Close BimmerCode, E-Sys and other diagnostic apps first.</div>
+<label><input type="checkbox" id="codopt"> Headunit reader <span class="muted">(read only: list modules, read coding as hex)</span></label>
+<button id="codmods" disabled>Find modules</button>
+<label>Module</label><select id="codmod"><option value="99">63 HU (NBT Evo head unit)</option><option value="64">40 FEM_BODY (front electronics)</option><option value="96">60 KOMBI (cluster)</option><option value="16">10 ZGW / FEM gateway</option></select>
+<button id="codread" disabled>Read coding</button>
+<div id="codout"></div>
+</div>
 <button id="quit" style="background:#3a4c66">Close installer</button>
 
 <script>
 const $=id=>document.getElementById(id);
 let adReady=false,adChecked=false;
-const NAMES={hello:'Hello BMW',restart:'Restart iDrive (asks first)'};
+const NAMES={hello:'Hello BMW',restart:'Restart iDrive asks first (old, no longer offered)',f20:'F20 Tools page'};
 const ticked=()=>[...document.querySelectorAll('.addon')].filter(b=>b.checked).map(b=>b.value);
 async function call(op,extra){
   const body=Object.assign({operation:op,head:$('head').value.trim(),local:$('local').value.trim(),
-    password:$('pw').value,fingerprint:$('fpok').checked?$('fp').textContent:''},extra||{});
+    password:$('pw').value,gateway:$('gw').value.trim(),fingerprint:$('fpok').checked?$('fp').textContent:''},extra||{});
   const r=await fetch(location.pathname+(op==='quit'?'quit':'op'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
   return op==='quit'?{}:r.json();
 }
 function esc(s){return String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))}
 function update(){const fp=$('fpok').checked;$('adcheck').disabled=!fp;$('findpic').disabled=!(fp&&$('picopt').checked);$('cpcheck').disabled=!(fp&&$('cpopt').checked);
+  const cd=!($('codopt').checked&&$('gw').value.trim());$('codmods').disabled=cd;$('codread').disabled=cd;
   $('adapply').disabled=!(fp&&adChecked&&adReady&&$('parked').checked)}
-['fpok','parked','picopt','cpopt'].forEach(id=>$(id).onchange=update);
+['fpok','parked','picopt','cpopt','codopt'].forEach(id=>$(id).onchange=update);$('gw').oninput=update;
 $('find').onclick=async()=>{const a=await call('discover');if(a.error){alert(a.error);return}
-  const e=a.endpoints[0];$('head').value=e.head;$('local').value=e.local;};
+  const e=a.endpoints[0];$('head').value=e.head||'';$('local').value=e.local;$('gw').value=e.gateway||'';update();};
 $('connect').onclick=async()=>{$('fpok').checked=false;update();const a=await call('connect',{fingerprint:''});
   if(a.error){alert(a.error);return}$('fp').textContent=a.fingerprint;$('fpbox').hidden=false;};
 $('findpic').onclick=async()=>{$('scan').innerHTML='Scanning (read only)... this can take a minute.';const a=await call('find-picture');
@@ -94,6 +112,27 @@ $('cpcheck').onclick=async()=>{$('cpout').innerHTML='Checking (read only)...';co
     ['Network interfaces',lst(r.interfaces)],['FSC files (names only)',lst(r.fsc_files)],['CarPlay Advanced installed',yes(r.carplay_advanced)],['Wired CarPlay (iDriveDeck)',yes(r.wired_carplay)]]
    .map(x=>'<tr><td style="vertical-align:top;padding:4px 10px 4px 0;color:#b9c6d8;white-space:nowrap">'+x[0]+'</td><td style="padding:4px 0" class="mono">'+x[1]+'</td></tr>').join('')+
    '</table><p class="muted">Report saved: '+esc(r.saved)+'</p>';};
+function modRows(ms){return '<table style="border-collapse:collapse;width:100%">'+ms.map(m=>'<tr><td style="vertical-align:top;padding:4px 10px 4px 0" class="mono">'+esc(m.address)+'</td><td style="padding:4px 0"><b>'+esc(m.name)+'</b>'+
+  (m.cafd&&m.cafd.length?'<br><span class="mono ok">'+m.cafd.map(esc).join('<br>')+'</span>':'')+(m.note?'<br><span class="muted mono">'+esc(m.note)+'</span>':'')+'</td></tr>').join('')+'</table>'}
+$('codmods').onclick=async()=>{$('codout').innerHTML='Asking every module address (read only)... about 1-2 minutes.';const a=await call('coding-modules');
+  if(a.error){$('codout').innerHTML='<p class="bad">'+esc(a.error)+'</p>';return}const r=a.coding;
+  $('codmod').innerHTML=r.modules.map(m=>'<option value="'+parseInt(m.address,16)+'">'+esc(m.address+' '+m.name)+'</option>').join('');
+  if(r.modules.some(m=>m.address==='63'))$('codmod').value='99'; // head unit first
+  $('codout').innerHTML='<p class="ok">'+esc(r.message)+'</p>'+modRows(r.modules)+'<p class="muted">'+r.requests+' read requests. Report saved: '+esc(r.saved)+'</p>';};
+$('codread').onclick=async()=>{$('codout').innerHTML='Reading coding blocks (read only)... head unit a few seconds, other modules a few minutes. Keep the ignition on.';
+  const a=await call('coding-read',{module:parseInt($('codmod').value)});
+  if(a.error){$('codout').innerHTML='<p class="bad">'+esc(a.error)+'</p>';return}const r=a.coding;
+  let h='<p class="ok">'+esc(r.message)+'</p>'+modRows([r.module])+'<p>Coding stamp (37FE): <span class="mono">'+esc(r.cps)+'</span></p>';
+  h+='<h3 style="font-size:15px;margin:14px 0 4px">Named settings</h3><p class="muted">'+esc(r.catalog_note||'')+'</p>';
+  if(r.params&&r.params.length)h+='<table style="border-collapse:collapse;width:100%">'+r.params.map(p=>'<tr><td style="padding:3px 10px 3px 0">'+esc(p.name)+'</td><td style="padding:3px 10px 3px 0"><b>'+esc(p.value)+'</b>'+
+    (p.default!==undefined&&p.default!==''?' <span class="muted">(factory: '+esc(p.default)+')</span>':'')+'</td><td class="mono muted" style="padding:3px 0;white-space:nowrap;font-size:12.5px">'+esc(p.coord)+'</td></tr>').join('')+'</table>';
+  if(r.previous)h+='<h3 style="font-size:15px;margin:14px 0 4px">Changes since the last read</h3>'+(r.changes&&r.changes.length?'<pre class="mono" style="margin:0;font-size:12.5px;color:#ffd58a">'+r.changes.map(esc).join('\n')+'</pre>':'<p class="muted">No byte changed.</p>');
+  h+='<h3 style="font-size:15px;margin:14px 0 4px">Raw coding</h3>';
+  if(r.stopped)h+='<p class="bad">'+esc(r.stopped)+'</p>';
+  const rf=r.refused||{};const rk=Object.keys(rf);if(rk.length)h+='<p class="muted">Refused: '+rk.map(k=>esc(k)+' × '+rf[k]).join(', ')+'</p>';
+  const rows=b=>{const x=b.hex.split(' '),o=[];for(let i=0;i<x.length;i+=16)o.push(('000'+i.toString(16).toUpperCase()).slice(-4)+': '+x.slice(i,i+16).join(' '));return o.join('\n')};
+  h+=(r.blocks||[]).map(b=>'<div class="mono" style="margin:6px 0 2px"><b>'+esc(b.did)+(b.name?' '+esc(b.name):'')+'</b> <span class="muted">('+b.size+' bytes)</span></div><pre class="mono" style="margin:0;font-size:12.5px;color:#cfd8e6">'+esc(rows(b))+'</pre>').join('');
+  $('codout').innerHTML=h+'<p class="muted">'+r.scanned+' coding DIDs tried, '+r.requests+' read requests in all. Report saved: '+esc(r.saved)+'</p>';};
 const ul=(a,c)=>a&&a.length?'<ul class="'+c+'">'+a.map(p=>'<li>'+esc(p)+'</li>').join('')+'</ul>':'';
 async function adCheck(keep){const a=await call('addons-check');
   if(a.error){$('adout').innerHTML=(keep||'')+'<p class="bad">'+esc(a.error)+'</p>';return}const r=a.addons;adReady=r.ready;adChecked=true;

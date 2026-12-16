@@ -11,6 +11,7 @@ version="${1:?usage: build-release.sh VERSION OUTPUT_DIR}"
 mkdir -p "${2:?usage: build-release.sh VERSION OUTPUT_DIR}"
 out="$(cd "$2" && pwd)"
 test "$(cat ../VERSION)" = "$version" || { echo "VERSION is $(cat ../VERSION), not $version" >&2; exit 1; }
+test "$(cat hostpage/59102.version 2>/dev/null)" = "$version" || { echo "F20 Tools page art is not $version: run python3 ../source/tools/make_hello_host.py" >&2; exit 1; }
 dist=$(mktemp -d)
 trap 'rm -rf "$dist"' EXIT
 export CGO_ENABLED=0
