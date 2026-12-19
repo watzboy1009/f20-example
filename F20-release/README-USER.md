@@ -1,6 +1,6 @@
 # F20 Tools Installer
 
-Works over the ENET cable with BMW iDrive 6 (NBT Evo). Version 1.0.1.9 has five steps:
+Works over the ENET cable with BMW iDrive 6 (NBT Evo). Version 1.0.1.11 has seven steps:
 
 | Step | What it does |
 | --- | --- |
@@ -9,6 +9,8 @@ Works over the ENET cable with BMW iDrive 6 (NBT Evo). Version 1.0.1.9 has five 
 | 3. Car picture finder | Read only. |
 | 4. CarPlay checker | Read only. |
 | 5. Headunit reader | Read only. Reads module coding over ENET (no SSH needed). |
+| 6. My Vehicle picture preview | On this computer only. Tries a car picture you made on a simulated My Vehicle tile. No car needed. |
+| 7. Background reader | Read only. Copies the iDrive background scene files to this computer. |
 
 The F20 Tools plugin itself is not installed by this version (it needs a QNX build). Restart iDrive and Hello BMW
 now live in iDrive Appearance, so they need no QNX build.
@@ -85,6 +87,37 @@ Every request is UDS service `22` (ReadDataByIdentifier). The program refuses an
 it never writes coding (`2E`), never changes the diagnostic session (`10`), never asks for security access (`27`),
 never runs a routine (`31`), never clears fault memory (`14`) and never resets a module (`11`). The values are shown
 raw: what each byte means is defined by the module's CAFD, which this program does not have.
+
+## Background reader (read only)
+
+The iDrive background is a 3D scene (sky, floor, glow and line textures, meshes, shaders), not one picture. This step copies those
+files from the car to this computer so you can see what they are. It changes nothing on the car.
+
+- It only runs `uname -a`, `cat /opt/sys/etc/nbt_version.txt`, `test -d`, `find ... -type f` and `cat`, in `widgetasset/background`
+  (BMW and BMW M themes) and `widgetasset/backgroundAZList`.
+- Files go to `Downloads\BMW\F20-car-files\background-<time>\` with the same folder layout as on the car.
+- `background-report.txt` lists every file with its size and sha256, the size of every PNG, the colour names in `scene.pbx` and how the
+  BMW files differ from the BMW M files. `background-preview.png` shows all the PNGs side by side on a checkerboard, in the order of the report.
+- Files over 5 MB, and anything beyond 20 MB in total, are skipped and noted in the report.
+
+## My Vehicle picture preview (on this computer only)
+Step 6 helps you check a car picture you made for My Vehicle (`nbt-hero.png`) before you put it in the car.
+It needs no car and no connection, and nothing is sent to the car: the picture is only read on this computer.
+
+1. Tick **My Vehicle picture preview**, then choose your picture under **Picture to try**.
+2. The picture is drawn on a simulated My Vehicle tile (red title, the two lines of trip data, grey background).
+   Optional: choose a second picture under **Compare with** (for example the factory `id6hero_f20.png` from your
+   backup) to see both tiles side by side.
+3. **Guide lines** shows the 378x243 picture frame (blue), the car with its shadow (yellow), where the solid car
+   body ends (orange) and the bottom of the "18.2 km/h" line (pink). **Zoom** 1x / 2x / 3x (3x shows pixels).
+4. Below the tile: the PNG check (378x243, RGBA 8-bit, only IHDR/IDAT/IEND like the factory picture) and the
+   measurements: car size (% of the frame and of the factory car), free space under the car body, how far the shadow
+   reaches, free space above and on each side, how far the car is from the centre, and the space to the "18.2 km/h" line.
+   Problems (wrong size or colour, empty picture, not a PNG) mean the picture should not go in the car.
+   Warnings (extra PNG data, car touching the edge, car far off centre, car closer than 40 px to the text) are worth a look.
+
+The tile background is a simulation taken from a photo of the screen: sizes and positions are right, colours are close
+but not exact, and the text line position is approximate.
 
 ## Try it without a car
 Start the installer with `--simulate` (Windows: double-click `Try-without-car.bat`; macOS: run

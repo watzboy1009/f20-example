@@ -79,6 +79,33 @@ Close BimmerCode, E-Sys and other diagnostic apps first.</div>
 <button id="codread" disabled>Read coding</button>
 <div id="codout"></div>
 </div>
+<h2>6. My Vehicle picture preview (on this computer only)</h2>
+<div class="card">
+<div class="muted">Try a <span class="mono">nbt-hero.png</span> you made on a simulated My Vehicle tile, to see how the car sits on the
+tile background before you put it in the car. <b>Nothing is sent to the car</b> and no connection is needed: the picture is only read
+on this computer. It checks the PNG (378&times;243, RGBA 8-bit, no extra data, like the factory picture) and measures the car:
+width, the free space under it and on each side, and the space to the "18.2 km/h" line. The tile background is a simulation
+taken from a photo of the screen, so colours are close but not exact.</div>
+<label><input type="checkbox" id="pvopt"> My Vehicle picture preview <span class="muted">(UI only: nothing is sent to the car)</span></label>
+<label>Picture to try (nbt-hero.png)</label><input type="file" id="pvfile" accept=".png,image/png" disabled>
+<label>Compare with (optional, e.g. the factory id6hero_f20.png from your backup)</label><input type="file" id="pvcmp" accept=".png,image/png" disabled>
+<label style="display:inline-block;margin-right:14px"><input type="checkbox" id="pvguide" checked> Guide lines</label>
+<label style="display:inline-block">Zoom <select id="pvzoom" style="width:auto"><option value="1">1&times;</option><option value="2" selected>2&times;</option><option value="3">3&times; (pixels)</option></select></label>
+<div id="pvtiles" style="display:flex;gap:14px;flex-wrap:wrap;margin-top:10px"></div>
+<div id="pvout"></div>
+</div>
+<h2>7. Background reader (read only)</h2>
+<div class="card">
+<div class="muted">The iDrive background is a 3D scene (sky, floor, glow and line textures, meshes, shaders), not one picture. This step
+copies those files to this computer so you can see what they are. It changes nothing on the car. It only runs
+<span class="mono">uname -a</span>, <span class="mono">cat /opt/sys/etc/nbt_version.txt</span>, <span class="mono">test -d</span>,
+<span class="mono">find ... -type f</span> and <span class="mono">cat</span> in <span class="mono">widgetasset/background</span>
+(BMW and BMW M) and <span class="mono">widgetasset/backgroundAZList</span>. It saves the files, a report (sizes, sha256, PNG sizes) and a
+contact sheet in <span class="mono">Downloads\BMW\F20-car-files\background-&lt;time&gt;</span>.</div>
+<label><input type="checkbox" id="bgopt"> Background reader <span class="muted">(read only: copy the background files to this computer)</span></label>
+<button id="bgread" disabled>Read the background files</button>
+<div id="bgout"></div>
+</div>
 <button id="quit" style="background:#3a4c66">Close installer</button>
 
 <script>
@@ -93,16 +120,18 @@ async function call(op,extra){
   return op==='quit'?{}:r.json();
 }
 function esc(s){return String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))}
-function update(){const fp=$('fpok').checked;$('adcheck').disabled=!fp;$('findpic').disabled=!(fp&&$('picopt').checked);$('cpcheck').disabled=!(fp&&$('cpopt').checked);
+function update(){const fp=$('fpok').checked;$('adcheck').disabled=!fp;$('findpic').disabled=!(fp&&$('picopt').checked);$('bgread').disabled=!(fp&&$('bgopt').checked);$('cpcheck').disabled=!(fp&&$('cpopt').checked);
   const cd=!($('codopt').checked&&$('gw').value.trim());$('codmods').disabled=cd;$('codread').disabled=cd;
   $('adapply').disabled=!(fp&&adChecked&&adReady&&$('parked').checked)}
-['fpok','parked','picopt','cpopt','codopt'].forEach(id=>$(id).onchange=update);$('gw').oninput=update;
+['fpok','parked','picopt','cpopt','codopt','bgopt'].forEach(id=>$(id).onchange=update);$('gw').oninput=update;
 $('find').onclick=async()=>{const a=await call('discover');if(a.error){alert(a.error);return}
   const e=a.endpoints[0];$('head').value=e.head||'';$('local').value=e.local;$('gw').value=e.gateway||'';update();};
 $('connect').onclick=async()=>{$('fpok').checked=false;update();const a=await call('connect',{fingerprint:''});
   if(a.error){alert(a.error);return}$('fp').textContent=a.fingerprint;$('fpbox').hidden=false;};
 $('findpic').onclick=async()=>{$('scan').innerHTML='Scanning (read only)... this can take a minute.';const a=await call('find-picture');
   $('scan').innerHTML=a.error?'<p class="bad">'+esc(a.error)+'</p>':'<p class="ok">'+esc(a.scan.message)+'</p>';};
+$('bgread').onclick=async()=>{$('bgout').innerHTML='Reading (read only)...';const a=await call('background-read');
+  $('bgout').innerHTML=a.error?'<p class="bad">'+esc(a.error)+'</p>':'<p class="ok">'+esc(a.background.message)+'</p><p class="muted">Report: '+esc(a.background.report)+(a.background.preview?'<br>Contact sheet: '+esc(a.background.preview):'')+'</p>';};
 const yes=b=>b?'<span class="ok">yes</span>':'<span class="bad">no</span>',lst=a=>a&&a.length?a.map(esc).join('<br>'):'<span class="muted">none</span>';
 $('cpcheck').onclick=async()=>{$('cpout').innerHTML='Checking (read only)...';const a=await call('carplay-check');
   if(a.error){$('cpout').innerHTML='<p class="bad">'+esc(a.error)+'</p>';return}const r=a.carplay;
@@ -148,5 +177,48 @@ async function adCheck(keep){const a=await call('addons-check');
 $('adcheck').onclick=()=>{$('adout').innerHTML='Checking (read only)...';adCheck()};
 $('adapply').onclick=async()=>{const f=ticked();$('adout').innerHTML='Working...';const a=await call('addons-apply',{features:f});
   const r=a.result||{message:a.error};await adCheck('<p class="'+(r.ok?'ok':'bad')+'">'+esc(r.message)+'</p>');};
+// Step 6: My Vehicle picture preview. UI only: the file is read here and checked by this installer, never sent to the car.
+const PV={W:378,HEAD:64,SEP:6,BODY:364,TOP:121,TEXT:110,PROF:[57,60,64,67,71,74,78,81,85,87,85,83,83,84,84,85,85,85,86,86,87,87,87,88,88,89,89,89,90,90,91,91,91,92,92,92,93,93,93,94,94,94,94,95,95,95,96,96,96,97,97,97,97,98,98,99,99,99,100,100,100,101,101,102,102,102,103,103,103,103,104,104,104,104,104,104,105,105,105,105,105,106,106,107,108,110,111,112,114,115,117,118,119,120,121,122,123,123,123,122,122,121,119,118,117,116,115,113,112,111,109,109,108,107,107,107,107,107,107,108,108,108,108,109,109,109,109,109,110,110,110,110,111,111,111,112,112,112,113,113,113,114,114,114,115,115,116,116,117,117,117,118,118,119,119,120,120,120,120,121,121,121,121,121,121,121,121,121,121,121,121,120,120,120,119,118,118,117,117,116,115,114,114,113,112,112,111,110,109,108,108,107,106,105,104,103,103,102,101,101,100,100,99,99,98,97,97,96,96,95,94,94,93,92,91,90,89,88,87,86,84,83,81,80,78,77,75,74,72,71,70,69,68,67,66,65,64,64,64,63,63,63,63,63,62,62,62,62,62,62,63,63,63,63,63,64,64,64,65,65,65,66,66,67,68,68,69,70,70,71,72,72,73,74,75,75,76,76,77,78,78,79,80,81,81,82,83,84,85,86,87,87,88,89,90,90,91,92,93,94,94,95,96,97,98,99,100,101,102,103,104,105,105,106,107,108,109,109,110,111,111,112,113,113,114,114,115,116,116,117,117,118,118,119,119,119,119,119,121,122,122,120,119,118,116,115,114,113,112,111,111,110,109,110,112,114,116,117,119,120,121,122,123,124]};
+const pv={main:null,cmp:null};
+function pvTile(item,label){const z=+$('pvzoom').value,g=$('pvguide').checked,W=PV.W,H=PV.HEAD+PV.SEP+PV.BODY,by=PV.HEAD+PV.SEP;
+  const cv=document.createElement('canvas');cv.width=W*z;cv.height=H*z;cv.style.width=(W*z)+'px';cv.style.maxWidth='100%';
+  const c=cv.getContext('2d');c.scale(z,z);c.imageSmoothingEnabled=z<3;
+  c.fillStyle='#0e1014';c.fillRect(0,0,W,H);c.fillStyle='#c42626';c.fillRect(0,0,W,PV.HEAD);
+  c.fillStyle='#fff';c.font='600 25px system-ui,sans-serif';c.textBaseline='middle';c.fillText('My Vehicle',62,PV.HEAD/2);
+  for(let y=0;y<PV.BODY;y++){const v=PV.PROF[y];c.fillStyle='rgb('+v+','+v+','+v+')';c.fillRect(0,by+y,W,1)}
+  c.fillStyle='#ececec';c.font='23px system-ui,sans-serif';c.fillText('10.4 l/100km',96,by+39);c.fillText('18.2 km/h',96,by+94);
+  if(item&&item.bmp)c.drawImage(item.bmp,0,by+PV.TOP);
+  c.strokeStyle='#aaa';c.lineWidth=1;c.strokeRect(.5,by+.5,W-1,PV.BODY-1);
+  const r=item&&item.rep;if(g&&r){c.setLineDash([4,3]);c.strokeStyle='#39d0ff';c.strokeRect(.5,by+PV.TOP+.5,W-1,242);
+    c.strokeStyle='#ff5ad1';c.beginPath();c.moveTo(0,by+PV.TEXT+.5);c.lineTo(W,by+PV.TEXT+.5);c.stroke();
+    if(r.car){const k=r.car;c.strokeStyle='#ffd400';c.strokeRect(k.left+.5,by+PV.TOP+k.top+.5,k.width-1,k.height-1);
+      c.setLineDash([]);c.fillStyle='#ffd400';c.font='bold 11px system-ui,sans-serif';
+      const sb=by+PV.TOP+k.solid_bottom+1;c.strokeStyle='#ff9a3c';c.beginPath();c.moveTo(k.left,sb+.5);c.lineTo(k.right+1,sb+.5);c.stroke();
+      c.fillStyle='#ff9a3c';c.fillText(k.gap_body+' px',W/2-16,sb+Math.max(10,k.gap_body/2+4));c.fillStyle='#ffd400';
+      c.fillText(k.text_gap+' px',W-58,by+PV.TEXT+(PV.TOP+k.top-PV.TEXT)/2)}
+    c.setLineDash([])}
+  const d=document.createElement('div');d.innerHTML='<div class="muted" style="margin-bottom:4px">'+esc(label)+'</div>';d.appendChild(cv);return d}
+function pvRows(r){if(!r)return'';const k=r.car,t=(a,b)=>'<tr><td style="padding:3px 10px 3px 0;color:#b9c6d8;white-space:nowrap">'+a+'</td><td class="mono" style="padding:3px 0">'+b+'</td></tr>';
+  let h='<table style="border-collapse:collapse">'+t('File',r.width+'&times;'+r.height+' · '+esc(r.color_type)+' '+r.bit_depth+'-bit · '+Math.round(r.bytes/1024)+' KB · '+r.chunks.map(esc).join(' '));
+  if(k)h+=t('Car',k.width+'&times;'+k.height+' px = '+k.width_pct+'% of the frame width ('+k.factory_pct+'% of the factory car)')+
+    t('Free space','under the car '+k.gap_body+' px'+(k.gap_body!==k.gap_bottom?' (shadow reaches '+k.gap_bottom+' px from the bottom)':'')+' · above '+k.gap_top+' px · left '+k.gap_left+' px · right '+k.gap_right+' px')+
+    t('Centre',(k.center_offset===0?'centred':Math.abs(k.center_offset)+' px '+(k.center_offset>0?'right':'left')+' of centre'))+
+    t('To "18.2 km/h"',k.text_gap+' px (approximate)');
+  h+='</table>';
+  h+=r.problems.length?'<p class="bad">Fix before using it: '+r.problems.map(esc).join('; ')+'</p>':'<p class="ok">Size and colour are right for My Vehicle (378&times;243 RGBA 8-bit).</p>';
+  if(r.warnings.length)h+='<ul class="muted">'+r.warnings.map(w=>'<li>'+esc(w)+'</li>').join('')+'</ul>';return h}
+function pvDraw(){const t=$('pvtiles');t.innerHTML='';if(!pv.main&&!pv.cmp)return;
+  t.appendChild(pvTile(pv.main,pv.main?pv.main.name:'(no picture yet)'));if(pv.cmp)t.appendChild(pvTile(pv.cmp,'Compare: '+pv.cmp.name));
+  $('pvout').innerHTML=(pv.main?'<h3 style="font-size:15px;margin:12px 0 4px">'+esc(pv.main.name)+'</h3>'+pvRows(pv.main.rep):'')+
+    (pv.cmp?'<h3 style="font-size:15px;margin:12px 0 4px">Compare: '+esc(pv.cmp.name)+'</h3>'+pvRows(pv.cmp.rep):'')}
+async function pvLoad(input,slot){const f=input.files[0];if(!f){pv[slot]=null;pvDraw();return}
+  const buf=new Uint8Array(await f.arrayBuffer());let bin='';for(let i=0;i<buf.length;i+=32768)bin+=String.fromCharCode.apply(null,buf.subarray(i,i+32768));
+  const a=await call('picture-preview',{picture:btoa(bin),password:'',fingerprint:''});
+  if(a.error){$('pvout').innerHTML='<p class="bad">'+esc(a.error)+'</p>';return}
+  let bmp=null;try{bmp=await createImageBitmap(f)}catch(e){}
+  pv[slot]={name:f.name,rep:a.picture,bmp:bmp};pvDraw()}
+$('pvopt').onchange=()=>{const on=$('pvopt').checked;$('pvfile').disabled=!on;$('pvcmp').disabled=!on;if(!on){pv.main=pv.cmp=null;$('pvfile').value='';$('pvcmp').value='';pvDraw();$('pvout').innerHTML=''}};
+$('pvfile').onchange=()=>pvLoad($('pvfile'),'main');$('pvcmp').onchange=()=>pvLoad($('pvcmp'),'cmp');
+$('pvguide').onchange=pvDraw;$('pvzoom').onchange=pvDraw;
 $('quit').onclick=async()=>{await call('quit');document.body.innerHTML='<p>Installer closed.</p>'};
 </script></body></html>
