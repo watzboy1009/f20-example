@@ -27,17 +27,21 @@ import (
 var page []byte
 
 // installerVersion is the F20 Tools release; build-release.sh sets it with -ldflags "-X main.installerVersion=...".
-var installerVersion = "1.0.1.9"
+var installerVersion = "1.0.1.11"
+
+// maxRequest caps one request: a picture-preview carries a PNG as base64 (the My Vehicle picture is about 100 KB).
+const maxRequest = 4 << 20
 
 type request struct {
 	Local       string   `json:"local"`
 	Head        string   `json:"head"`
 	Password    string   `json:"password"`
 	Fingerprint string   `json:"fingerprint"` // confirmed by the owner after "connect"
-	Operation   string   `json:"operation"`   // discover | connect | addons-check | addons-apply | find-picture | carplay-check | coding-modules | coding-read
+	Operation   string   `json:"operation"`   // discover | connect | addons-check | addons-apply | find-picture | background-read | carplay-check | coding-modules | coding-read | picture-preview
 	Features    []string `json:"features"`    // addons-apply: the ticked add-ons, e.g. ["hello","restart"]; none = original
 	Gateway     string   `json:"gateway"`     // coding-*: the ENET gateway (HSFZ port 6801)
 	Module      int      `json:"module"`      // coding-read: module address 0x00..0x7F
+	Picture     string   `json:"picture"`     // picture-preview: the PNG as base64 (read on this computer, never sent to the car)
 }
 
 type answer struct {
@@ -48,6 +52,8 @@ type answer struct {
 	CarPlay     *carPlayReport `json:"carplay,omitempty"`
 	Addons      *addonsReport  `json:"addons,omitempty"`
 	Coding      *codingReport  `json:"coding,omitempty"`
+	Picture     *pictureReport `json:"picture,omitempty"`
+	Background  *bgResult      `json:"background,omitempty"`
 	Version     string         `json:"version,omitempty"`
 	Error       string         `json:"error,omitempty"`
 }
@@ -56,6 +62,9 @@ type answer struct {
 var sim *simCar
 
 func handle(in request) answer {
+	if in.Operation == "picture-preview" { // UI only: no car, same with --simulate
+		return previewOp(in.Picture)
+	}
 	if sim != nil {
 		return handleSim(in)
 	}
@@ -99,6 +108,12 @@ func run(c headUnit, in request, tag string) answer {
 			return answer{Error: err.Error()}
 		}
 		return answer{Scan: &r}
+	case "background-read": // read only
+		r, err := readBackground(c, tag)
+		if err != nil {
+			return answer{Error: err.Error()}
+		}
+		return answer{Background: &r}
 	case "carplay-check": // read only
 		r, err := checkCarPlay(c, tag)
 		if err != nil {
@@ -145,6 +160,8 @@ func handleSim(in request) answer {
 		a.Result.Message += " [SIMULATED CAR: " + appearanceButtons(sim) + "]"
 	case a.Scan != nil:
 		a.Scan.Message = "[SIMULATED CAR] " + a.Scan.Message
+	case a.Background != nil:
+		a.Background.Message = "[SIMULATED CAR] " + a.Background.Message
 	case a.CarPlay != nil:
 		a.CarPlay.Verdict = "[SIMULATED CAR] " + a.CarPlay.Verdict
 	}
@@ -161,6 +178,7 @@ func main() {
 	if *simulate {
 		sim = newSimCar()
 		addDemoPictures(sim)
+		addDemoBackground(sim)
 		addDemoCarPlay(sim)
 		addDemoAppearance(sim)
 		demo := newDemoGateway()
@@ -187,7 +205,7 @@ func main() {
 		}
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Frame-Options", "DENY")
-		w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'")
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src data: blob:")
 		if r.Method == "GET" && r.URL.Path == prefix {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			_, _ = w.Write(page)
@@ -208,7 +226,7 @@ func main() {
 		}
 		defer busy.Unlock()
 		var in request
-		dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
+		dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxRequest))
 		dec.DisallowUnknownFields()
 		if err := dec.Decode(&in); err != nil {
 			_ = json.NewEncoder(w).Encode(answer{Error: "bad request"})

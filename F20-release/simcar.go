@@ -4,8 +4,12 @@ package main
 // can be tried on a PC without a car: nothing is sent over the network and nothing on any car changes.
 
 import (
+	"bytes"
 	"embed"
 	"errors"
+	"image"
+	"image/color"
+	"image/png"
 	"path"
 	"regexp"
 	"sort"
@@ -256,3 +260,47 @@ func pageButtons(doc string, open *regexp.Regexp) []string {
 
 var buttonText = regexp.MustCompile(`<button [^>]*text="([^"]+)"`)
 
+
+// addDemoBackground puts a pretend iDrive background scene on the simulated car: small generated PNGs (a sky
+// gradient with alpha, a glow ring) and fake scene, mesh and shader files, for bmw, bmwm and the A-Z list.
+func addDemoBackground(c *simCar) {
+	ro := "/fs/sda0/opt/hmi/ID5/data/ro"
+	for _, d := range []string{"/fs/sda0", "/fs/sda0/opt", "/fs/sda0/opt/hmi", "/fs/sda0/opt/hmi/ID5", "/fs/sda0/opt/hmi/ID5/data", ro} {
+		c.dirs[d] = true
+	}
+	sky := demoPNG(256, 128, func(x, y int) color.NRGBA { return color.NRGBA{uint8(20 + y/2), uint8(40 + y/2), uint8(110 + y/2), 255} })
+	glow := demoPNG(96, 96, func(x, y int) color.NRGBA {
+		dx, dy := x-48, y-48
+		d := dx*dx + dy*dy
+		if d > 47*47 {
+			return color.NRGBA{}
+		}
+		return color.NRGBA{255, 160, 40, uint8(255 - d*255/(47*47))}
+	})
+	for _, brand := range []string{"bmw", "bmwm"} {
+		dir := ro + "/" + brand + "/id6l/widgetasset/background"
+		c.dirs[dir] = true
+		c.files[dir+"/bitmaps/c0cfda1da407a286tex_sky_bitmap.png"] = sky
+		c.files[dir+"/bitmaps/43cd2c3a9e3cfb08tex_glow_bitmap.png"] = glow
+		c.files[dir+"/scene.pbx"] = []byte("demo scene CO_SKY_TOP CO_SKY_BOTTOM CO_GLOW")
+		c.files[dir+"/widget.pbw"] = []byte("demo widget")
+		c.files[dir+"/meshes/9F6BB6507F3959A1skyShape.rsvi"] = []byte("demo mesh")
+		c.files[dir+"/shaders/mat_sky.frag.shd"] = []byte("demo shader " + brand)
+	}
+	c.dirs[ro+"/bmw/id6l/widgetasset/backgroundAZList"] = true
+	c.files[ro+"/bmwm/id6l/widgetasset/background/bitmaps/a96e81d033ba5de7tex_sky1_bitmap.png"] = sky
+	c.files[ro+"/bmw/id6l/widgetasset/backgroundAZList/bitmaps/demo_az_bitmap.png"] = glow
+	c.files[ro+"/bmw/id6l/widgetasset/backgroundAZList/scene.pbx"] = []byte("demo az scene")
+}
+
+func demoPNG(w, h int, at func(x, y int) color.NRGBA) []byte {
+	img := image.NewNRGBA(image.Rect(0, 0, w, h))
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			img.SetNRGBA(x, y, at(x, y))
+		}
+	}
+	var b bytes.Buffer
+	_ = png.Encode(&b, img)
+	return b.Bytes()
+}

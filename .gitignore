@@ -40,3 +40,9 @@ F20Tools-car-picture-scan-*.zip
 
 # Local reference projects (junctions to other repos), read-only, never commit
 references/
+
+# Files read from the car (BMW assets): never commit
+F20-car-files/
+**/F20-car-files/
+**/background-20*/
+**/background-SIMULATED-*/

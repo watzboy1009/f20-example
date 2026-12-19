@@ -5,23 +5,24 @@ một chương trình Go duy nhất, mở một trang web trên máy (127.0.0.1)
 
 **v1.0.1.5:** bộ cài không còn cài plugin F20 Tools (không payload, không cần QNX). Các bước:
 1 Kết nối, 2 **iDriveDeck add-ons** (trang F20 Tools, Hello BMW, trong iDrive Appearance; Restart hỏi trước bỏ từ v1.0.1.7),
-3 Car picture finder (chỉ đọc), 4 CarPlay checker (chỉ đọc), 5 Headunit reader (chỉ đọc, HSFZ cổng 6801, chỉ gửi UDS 22; từ v1.0.1.8). Bộ cài plugin cũ còn trong git tag v1.0.1.3.
+3 Car picture finder (chỉ đọc), 4 CarPlay checker (chỉ đọc), 5 Headunit reader (chỉ đọc, HSFZ cổng 6801, chỉ gửi UDS 22; từ v1.0.1.8), 6 My Vehicle picture preview (chỉ giao diện, không cần xe; từ v1.0.1.10), 7 Background reader (chỉ đọc, SSH, sao chép file nền về `Downloads\BMW\F20-car-files`; từ v1.0.1.11). Bộ cài plugin cũ còn trong git tag v1.0.1.3.
 
 ## Thư mục
 
 | File | Việc |
 | --- | --- |
 | `main.go` | Web server cục bộ (đường dẫn ngẫu nhiên, chỉ nhận yêu cầu từ chính trang đó), mở trình duyệt, chọn thao tác |
-| `index.html` | Giao diện 4 bước |
+| `index.html` | Giao diện 6 bước |
 | `enet.go` | Tìm xe (UDP 6811 trên 169.254.x.x) và mở SSH (thuật toán cũ, xác nhận fingerprint) |
 | `remote.go` | Các thao tác file trên đầu iDrive qua SSH, chỉ trong `/var/opt/hmi/data/ID5` |
 | `common.go` | Đường dẫn trên xe, kết quả, hàm phụ dùng chung |
 | `addons.go` | iDriveDeck add-ons: đọc iDrive Appearance, tìm file gốc, ghép add-on, backup, đổi file an toàn |
 | `hostpage/` | Ảnh 59101/59120 (Hello BMW), 59102 (trang F20 Tools, có số phiên bản) (700 px, `source/tools/make_hello_host.py`) |
 | `picture.go`, `carplaycheck.go` | Car picture finder, CarPlay checker (chỉ đọc) |
+| `preview.go` | My Vehicle picture preview (bước 6, chỉ giao diện, không cần xe): kiểm tra PNG 378x243 RGBA, đo vị trí xe; nền ô My Vehicle giả lập vẽ trong `index.html` |
 | `coding.go`, `catalog.go`, `catalogs/`, `simgateway.go` | Headunit reader (chỉ đọc, HSFZ/UDS 22), tên tham số theo catalog CAFD (evocode, Apache-2.0), gateway giả cho test / `--simulate` |
 | `simcar.go`, `simhost/` | Đầu iDrive giả trong bộ nhớ (có iDrive Appearance của iDriveDeck 0.7.20) cho test và `--simulate` |
-| `addons_test.go`, `tools_test.go` | Test (danh sách: `source/native/tests/IDRIVEDECK-ADDONS-TEST-CASES.md`) |
+| `addons_test.go`, `tools_test.go`, `coding_test.go`, `preview_test.go` | Test (danh sách: `source/native/tests/IDRIVEDECK-ADDONS-TEST-CASES.md`, `PICTURE-PREVIEW-TEST-CASES.md`) |
 | `template/` | `Try-without-car.bat` (chạy với xe giả trên Windows), khung app macOS |
 | `broadcast_*.go` | Bật broadcast cho Windows / macOS-Linux (chép từ iDriveDeck) |
 | `build-release.sh` | Test, build 4 bản (Windows x64/ARM64, macOS Apple Silicon/Intel), nén zip |

@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.0.1.11 (2026-12-19, chưa phát hành)
+- Bộ cài: **Background reader** (chỉ đọc, bước 7, ô tick riêng, cần SSH): sao chép các file vẽ nền iDrive 6 về PC. Nền là cảnh 3D (sky, floor, glow, line, mesh, shader), không phải một ảnh. Đọc `bmw/id6l/widgetasset/background`, `bmwm/id6l/widgetasset/background` và `bmw/id6l/widgetasset/backgroundAZList` bằng `find` + `cat` (tối đa 5 MB mỗi file, 20 MB tổng). Lưu vào `Downloads\BMW\F20-car-files\background-<giờ>\` (giữ nguyên cây thư mục) cùng `background-report.txt` (kích thước, sha256, kích thước PNG, tên màu trong scene.pbx, so khớp bmw với bmwm) và `background-preview.png` (ghép mọi PNG trên nền caro).
+- Thao tác mới `background-read` (`background.go`). Không ghi, không đổi gì trên xe. `--simulate` có cảnh nền giả. 16 test mới (B-H1..4, B-N1..9, B-E1..5), bộ cài 69 test. Kế hoạch: `source/docs/Background reader plan.md`.
+
+## v1.0.1.10 (2026-12-17, chưa phát hành)
+- Bộ cài: **My Vehicle picture preview** (bước 6, ô tick riêng, chỉ giao diện, không cần xe, không gửi gì lên xe): chọn `nbt-hero.png` tự làm, xem trên ô My Vehicle giả lập (nền xám lấy từ ảnh chụp màn hình của Tobi, tiêu đề đỏ, 2 dòng số liệu). Kiểm tra PNG (378x243, RGBA 8-bit, chỉ IHDR/IDAT/IEND như ảnh gốc) và đo: xe rộng bao nhiêu % khung / % xe gốc, khoảng trống dưới thân xe, bóng xuống tới đâu, trên / trái / phải, lệch tâm, khoảng cách tới dòng "18.2 km/h". Có đường kẻ, zoom 1-3x, so sánh với ảnh thứ hai (ví dụ ảnh gốc BMW).
+- Thao tác mới `picture-preview` (`preview.go`), giới hạn yêu cầu 4 MB để nhận ảnh. 18 test mới (P1-P3, N1-N9, E1-E6), bộ cài 53 test.
+
 ## v1.0.1.9 (2026-12-16, chưa thử trên xe)
 - Đổi tên bước 5 **Coding reader** → **Headunit reader** (Tobi). Báo cáo mới: `F20Tools-headunit-reader-<địa chỉ>-<giờ>.txt` (+ .json để so lần sau), `F20Tools-headunit-reader-modules-<giờ>.txt`. Kế hoạch: `source/docs/Headunit reader plan.md`. Chức năng giữ nguyên.
 - Sửa: hai lần đọc trong cùng một giây không còn ghi đè báo cáo của nhau (thêm hậu tố -2, -3); "so với lần trước" chọn đúng lần đọc mới nhất. 48 test bộ cài.
